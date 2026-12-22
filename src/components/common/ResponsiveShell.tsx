@@ -58,9 +58,11 @@ const ROLE_NAV: Record<UserRole, NavItem[]> = {
 interface ResponsiveShellProps {
   children: React.ReactNode;
   role: UserRole;
+  /** Set true when the screen renders its own dark-teal top SafeArea header */
+  darkTopBleed?: boolean;
 }
 
-export function ResponsiveShell({ children, role }: ResponsiveShellProps) {
+export function ResponsiveShell({ children, role, darkTopBleed = false }: ResponsiveShellProps) {
   const router = useRouter();
   const pathname = usePathname();
   const { showDesktopSidebar } = useResponsive();
@@ -70,8 +72,14 @@ export function ResponsiveShell({ children, role }: ResponsiveShellProps) {
 
   if (!showDesktopSidebar) {
     return (
-      <SafeAreaView style={styles.mobileContainer} edges={['top']}>
-        {children}
+      <SafeAreaView
+        style={[
+          styles.mobileContainer,
+          darkTopBleed && { backgroundColor: PadmaColors.deepTeal },
+        ]}
+        edges={darkTopBleed ? ['top'] : ['top']}
+      >
+        <View style={styles.mobileInner}>{children}</View>
       </SafeAreaView>
     );
   }
@@ -80,7 +88,7 @@ export function ResponsiveShell({ children, role }: ResponsiveShellProps) {
     <View style={styles.desktopRoot}>
       <View style={styles.sidebar}>
         <View style={styles.logoArea}>
-          <PadmaLogo variant="wordmark" width={206} height={116} />
+          <PadmaLogo variant="wordmark" width={204} height={68} />
           <View style={styles.roleBadge}>
             <Text style={styles.roleBadgeText}>
               {role === 'doctor'
@@ -176,6 +184,10 @@ export function ResponsiveShell({ children, role }: ResponsiveShellProps) {
 
 const styles = StyleSheet.create({
   mobileContainer: {
+    flex: 1,
+    backgroundColor: PadmaColors.background,
+  },
+  mobileInner: {
     flex: 1,
     backgroundColor: PadmaColors.background,
   },

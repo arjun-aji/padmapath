@@ -13,7 +13,7 @@ interface PadmaLogoProps {
 
 /**
  * Official PadmaPath Logo renderer.
- * Uses the exact attached logo assets without redrawing or distorting proportions.
+ * Uses the exact attached transparent PNG wordmark and emblem assets without distortion.
  */
 export function PadmaLogo({
   variant = 'wordmark',
@@ -22,8 +22,8 @@ export function PadmaLogo({
   style,
 }: PadmaLogoProps) {
   if (variant === 'emblem') {
-    const w = width ?? 52;
-    const h = height ?? 44;
+    const w = width ?? 48;
+    const h = height ?? 42;
     return (
       <View style={[styles.emblemWrap, { width: w, height: h }, style]}>
         <Image
@@ -35,12 +35,12 @@ export function PadmaLogo({
     );
   }
 
-  const w = width ?? 210;
-  const h = height ?? 138;
+  const w = width ?? 240;
+  const h = height ?? Math.round(w / 3);
   return (
     <View style={[styles.wordmarkWrap, { width: w, height: h }, style]}>
       <Image
-        source={require('@/assets/images/brand/padmapath-wordmark.jpg')}
+        source={require('@/assets/images/brand/padmapath-logo.png')}
         style={{ width: w, height: h }}
         contentFit="contain"
       />
@@ -59,9 +59,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   wordmarkWrap: {
-    backgroundColor: PadmaColors.deepTeal,
-    borderRadius: Radius.lg,
-    overflow: 'hidden',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },

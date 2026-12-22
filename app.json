@@ -29,7 +29,7 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#052F30",
-          "image": "./assets/images/brand/padmapath-wordmark.jpg",
+          "image": "./assets/images/brand/padmapath-logo.png",
           "imageWidth": 220
         }
       ]

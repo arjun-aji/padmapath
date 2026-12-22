@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Bookmark, Building2, Calendar, MapPin, ShieldCheck, Users } from 'lucide-react-native';
+import { Bookmark, Building2, CheckCircle2, MapPin, Users } from 'lucide-react-native';
 
 import { Badge } from '@/components/ui/Badge';
 import { PadmaColors, Radius, Shadows, Spacing, Typography } from '@/theme/tokens';
@@ -39,9 +39,9 @@ export function VacancyCard({
     >
       <View style={styles.topRow}>
         <View style={styles.hospWrap}>
-          <View style={styles.avatar}>
+          <View style={[styles.avatar, masked && styles.avatarMasked]}>
             {masked ? (
-              <Building2 size={20} color={PadmaColors.gold} />
+              <Building2 size={20} color={PadmaColors.primaryTeal} />
             ) : (
               <Text style={styles.avatarText}>
                 {shownHospitalName
@@ -58,10 +58,10 @@ export function VacancyCard({
                 {shownHospitalName}
               </Text>
               {vacancy.hospitalVerified ? (
-                <ShieldCheck size={14} color={PadmaColors.success} />
+                <CheckCircle2 size={14} color={PadmaColors.success} />
               ) : null}
             </View>
-            <Text numberOfLines={1} style={styles.jobTitle}>
+            <Text numberOfLines={2} style={styles.jobTitle}>
               {vacancy.jobTitle}
             </Text>
           </View>
@@ -88,18 +88,15 @@ export function VacancyCard({
       <View style={styles.metaRow}>
         <View style={styles.metaItem}>
           <MapPin size={13} color={PadmaColors.textSecondary} />
-          <Text style={styles.metaText}>{vacancy.location}</Text>
+          <Text style={styles.metaText}>{vacancy.city}</Text>
         </View>
+        <Text style={styles.metaDot}>•</Text>
         <View style={styles.metaItem}>
           <Users size={13} color={PadmaColors.textSecondary} />
           <Text style={styles.metaText}>
             {vacancy.numberOfOpenings}{' '}
-            {vacancy.numberOfOpenings === 1 ? 'opening' : 'openings'}
+            {vacancy.numberOfOpenings === 1 ? 'Opening' : 'Openings'}
           </Text>
-        </View>
-        <View style={styles.metaItem}>
-          <Calendar size={13} color={PadmaColors.textSecondary} />
-          <Text style={styles.metaText}>Due {vacancy.applicationDeadline}</Text>
         </View>
       </View>
 
@@ -108,13 +105,13 @@ export function VacancyCard({
           label={vacancy.specialization}
           textColor={PadmaColors.primaryTeal}
           backgroundColor={PadmaColors.tealTint}
-          borderColor={PadmaColors.borderStrong}
+          borderColor={PadmaColors.border}
         />
         <Badge
           label={vacancy.employmentType}
           textColor={vacancy.employmentType === 'Locum' ? '#9A6B12' : PadmaColors.success}
           backgroundColor={
-            vacancy.employmentType === 'Locum' ? PadmaColors.goldTint : PadmaColors.successBg
+            vacancy.employmentType === 'Locum' ? '#FBF1D4' : PadmaColors.successBg
           }
           borderColor={
             vacancy.employmentType === 'Locum'
@@ -125,10 +122,7 @@ export function VacancyCard({
       </View>
 
       <View style={styles.footerRow}>
-        <View>
-          <Text style={styles.salaryLabel}>Max Salary</Text>
-          <Text style={styles.salaryVal}>{formatINR(vacancy.maximumSalary)} / mo</Text>
-        </View>
+        <Text style={styles.salaryVal}>Up to {formatINR(vacancy.maximumSalary)} / month</Text>
 
         {onApply ? (
           <Pressable
@@ -161,7 +155,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.sm,
   },
   hospWrap: {
     flexDirection: 'row',
@@ -177,6 +171,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: Spacing.md,
+  },
+  avatarMasked: {
+    backgroundColor: '#FBF1D4',
+    borderWidth: 1,
+    borderColor: PadmaColors.goldBorder,
   },
   avatarText: {
     ...Typography.bodySemiBold,
@@ -198,8 +197,8 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   saveBtn: {
-    width: 36,
-    height: 36,
+    width: 34,
+    height: 34,
     borderRadius: Radius.md,
     backgroundColor: PadmaColors.background,
     borderWidth: 1,
@@ -213,14 +212,17 @@ const styles = StyleSheet.create({
   },
   metaRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.md,
-    marginBottom: Spacing.md,
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginBottom: Spacing.sm,
   },
   metaItem: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+  },
+  metaDot: {
+    color: PadmaColors.textMuted,
   },
   metaText: {
     ...Typography.small,
@@ -239,21 +241,19 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.md,
     borderTopWidth: 1,
     borderTopColor: PadmaColors.background,
-  },
-  salaryLabel: {
-    ...Typography.micro,
-    color: PadmaColors.textSecondary,
+    gap: Spacing.sm,
   },
   salaryVal: {
     ...Typography.bodySemiBold,
-    color: PadmaColors.primaryTeal,
-    marginTop: 1,
+    color: PadmaColors.textPrimary,
+    fontSize: 14,
+    flex: 1,
   },
   applyBtn: {
     backgroundColor: PadmaColors.primaryTeal,
     paddingHorizontal: Spacing.base,
     paddingVertical: 9,
-    borderRadius: Radius.md,
+    borderRadius: Radius.pill,
   },
   appliedBtn: {
     backgroundColor: PadmaColors.successBg,

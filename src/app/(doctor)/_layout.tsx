@@ -51,7 +51,7 @@ export default function DoctorTabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Dashboard',
+          title: 'Home',
           tabBarIcon: ({ color, size }) => <LayoutDashboard size={size - 1} color={color} />,
         }}
       />

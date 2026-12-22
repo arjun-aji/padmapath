@@ -9,10 +9,12 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Image } from 'expo-image';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   AlertCircle,
+  ArrowLeft,
   Building2,
   Check,
   CheckCircle2,
@@ -34,11 +36,19 @@ import { UserRole } from '@/types';
 
 export default function LoginScreen() {
   const router = useRouter();
+  const { role: paramRole } = useLocalSearchParams<{ role?: string }>();
   const { isDesktop } = useResponsive();
   const { loginWithCredentials, loginDemoRole } = usePadmaPath();
 
-  const [email, setEmail] = useState('doctor@padmapath.demo');
-  const [password, setPassword] = useState('Doctor@123');
+  const initialDemo =
+    paramRole === 'hospital'
+      ? DEMO_CREDENTIALS[1]
+      : paramRole === 'admin'
+      ? DEMO_CREDENTIALS[2]
+      : DEMO_CREDENTIALS[0];
+
+  const [email, setEmail] = useState(initialDemo.email);
+  const [password, setPassword] = useState(initialDemo.password);
   const [rememberMe, setRememberMe] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [loading, setLoading] = useState(false);
@@ -78,145 +88,162 @@ export default function LoginScreen() {
   };
 
   const roleIcon = (role: UserRole) => {
-    if (role === 'doctor') return <Stethoscope size={18} color={PadmaColors.primaryTeal} />;
-    if (role === 'hospital') return <Building2 size={18} color={PadmaColors.primaryTeal} />;
-    return <ShieldCheck size={18} color={PadmaColors.gold} />;
+    if (role === 'doctor') return <Stethoscope size={17} color={PadmaColors.primaryTeal} />;
+    if (role === 'hospital') return <Building2 size={17} color={PadmaColors.primaryTeal} />;
+    return <ShieldCheck size={17} color={PadmaColors.gold} />;
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <ScrollView
-          contentContainerStyle={[
-            styles.scrollContent,
-            isDesktop && styles.desktopContainer,
-          ]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
+    <View style={styles.root}>
+      {/* Official PadmaPath Login Background */}
+      <Image
+        source={require('@/assets/images/brand/padmapath-login-bg.jpg')}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+      />
+
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
-          <View style={[styles.layoutGrid, isDesktop && styles.layoutGridDesktop]}>
-            {/* Left / Top Brand Panel */}
-            <View style={[styles.brandPanel, Shadows.card, isDesktop && { flex: 1 }]}>
-              <PadmaLogo variant="wordmark" width={232} height={134} />
-              <Text style={styles.brandHeading}>Welcome to PadmaPath</Text>
-              <Text style={styles.brandSub}>
-                Permanent & locum medical recruitment designed around doctor privacy and verified hospital accountability.
-              </Text>
-
-              <View style={styles.demoSection}>
-                <Text style={styles.demoHeading}>STAGE 1 DEMO ACCOUNTS (ONE-TAP ACCESS)</Text>
-                {DEMO_CREDENTIALS.map((cred) => (
-                  <Pressable
-                    key={cred.role}
-                    onPress={() => handleQuickDemo(cred.role, cred.email, cred.password)}
-                    style={({ pressed }) => [styles.demoCard, pressed && { opacity: 0.86 }]}
-                  >
-                    <View style={styles.demoIconBox}>{roleIcon(cred.role)}</View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.demoTitle}>{cred.label}</Text>
-                      <Text style={styles.demoCreds}>
-                        {cred.email} • {cred.password}
-                      </Text>
-                    </View>
-                    <Text style={styles.demoGo}>Enter →</Text>
-                  </Pressable>
-                ))}
-              </View>
+          <ScrollView
+            contentContainerStyle={[
+              styles.scrollContent,
+              isDesktop && styles.desktopContainer,
+            ]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {/* Top Back + Transparent Logo */}
+            <View style={styles.topHeader}>
+              <Pressable
+                onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+                style={styles.backBtn}
+                hitSlop={10}
+              >
+                <ArrowLeft size={20} color={PadmaColors.white} />
+              </Pressable>
+              <PadmaLogo variant="wordmark" width={234} height={78} />
+              <Text style={styles.topTag}>Sign in to your PadmaPath account</Text>
             </View>
 
-            {/* Right / Main Login Card */}
-            <View style={[styles.formCard, Shadows.card, isDesktop && { flex: 1 }]}>
-              <Text style={styles.formTitle}>Sign In</Text>
-              <Text style={styles.formSub}>
-                Enter one of the three Stage 1 demo credentials or use quick access.
-              </Text>
-
-              {errorMsg ? (
-                <View style={styles.errorBanner}>
-                  <AlertCircle size={16} color={PadmaColors.error} />
-                  <Text style={styles.errorBannerText}>{errorMsg}</Text>
-                </View>
-              ) : null}
-
-              <InputField
-                label="Email Address"
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                placeholder="doctor@padmapath.demo"
-                leftIcon={<Mail size={17} color={PadmaColors.textSecondary} />}
-              />
-
-              <InputField
-                label="Password"
-                value={password}
-                onChangeText={setPassword}
-                isPassword
-                placeholder="Enter password"
-                leftIcon={<Lock size={17} color={PadmaColors.textSecondary} />}
-              />
-
-              <View style={styles.optionsRow}>
-                <Pressable
-                  onPress={() => setRememberMe((r) => !r)}
-                  style={styles.rememberRow}
-                >
-                  <View style={[styles.checkbox, rememberMe && styles.checkboxChecked]}>
-                    {rememberMe ? <Check size={13} color={PadmaColors.white} /> : null}
-                  </View>
-                  <Text style={styles.rememberText}>Remember me</Text>
-                </Pressable>
-
-                <Pressable
-                  onPress={() => {
-                    setResetEmail(email);
-                    setResetSent(false);
-                    setForgotOpen(true);
-                  }}
-                >
-                  <Text style={styles.forgotLink}>Forgot Password?</Text>
-                </Pressable>
-              </View>
-
-              <Button
-                title="Login to PadmaPath"
-                onPress={handleLogin}
-                loading={loading}
-                variant="primary"
-                size="lg"
-                fullWidth
-              />
-
-              <View style={styles.registerPrompt}>
-                <Text style={styles.registerText}>New Doctor or Hospital? </Text>
-                <Pressable onPress={() => router.push('/register')}>
-                  <Text style={styles.registerLink}>Register with Consent</Text>
-                </Pressable>
-              </View>
-
-              <View style={styles.prototypeDisclaimer}>
-                <Text style={styles.disclaimerText}>
-                  Stage 1 Prototype Notice: Mock authentication using predefined demo credentials only — not production security.
+            <View style={[styles.layoutGrid, isDesktop && styles.layoutGridDesktop]}>
+              {/* Main Login Card */}
+              <View style={[styles.formCard, Shadows.elevated, isDesktop && { flex: 1.1 }]}>
+                <Text style={styles.formTitle}>Welcome Back</Text>
+                <Text style={styles.formSub}>
+                  Enter demo credentials or tap a Stage 1 role card below.
                 </Text>
+
+                {errorMsg ? (
+                  <View style={styles.errorBanner}>
+                    <AlertCircle size={16} color={PadmaColors.error} />
+                    <Text style={styles.errorBannerText}>{errorMsg}</Text>
+                  </View>
+                ) : null}
+
+                <InputField
+                  label="Email Address"
+                  value={email}
+                  onChangeText={setEmail}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  placeholder="doctor@padmapath.demo"
+                  leftIcon={<Mail size={17} color={PadmaColors.textSecondary} />}
+                />
+
+                <InputField
+                  label="Password"
+                  value={password}
+                  onChangeText={setPassword}
+                  isPassword
+                  placeholder="Enter password"
+                  leftIcon={<Lock size={17} color={PadmaColors.textSecondary} />}
+                />
+
+                <View style={styles.optionsRow}>
+                  <Pressable
+                    onPress={() => setRememberMe((r) => !r)}
+                    style={styles.rememberRow}
+                  >
+                    <View style={[styles.checkbox, rememberMe && styles.checkboxChecked]}>
+                      {rememberMe ? <Check size={13} color={PadmaColors.white} /> : null}
+                    </View>
+                    <Text style={styles.rememberText}>Remember me</Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => {
+                      setResetEmail(email);
+                      setResetSent(false);
+                      setForgotOpen(true);
+                    }}
+                  >
+                    <Text style={styles.forgotLink}>Forgot Password?</Text>
+                  </Pressable>
+                </View>
+
+                <Button
+                  title="Login to PadmaPath"
+                  onPress={handleLogin}
+                  loading={loading}
+                  variant="gold"
+                  size="lg"
+                  fullWidth
+                  textStyle={{ fontWeight: '700', fontSize: 16 }}
+                />
+
+                <View style={styles.registerPrompt}>
+                  <Text style={styles.registerText}>New Doctor or Hospital? </Text>
+                  <Pressable onPress={() => router.push('/register')}>
+                    <Text style={styles.registerLink}>Create Account</Text>
+                  </Pressable>
+                </View>
               </View>
 
-              <View style={styles.legalRow}>
-                <Pressable onPress={() => router.push('/legal/terms')}>
-                  <Text style={styles.legalLink}>Terms & Conditions</Text>
-                </Pressable>
-                <Text style={styles.legalDot}>•</Text>
-                <Pressable onPress={() => router.push('/legal/privacy')}>
-                  <Text style={styles.legalLink}>Privacy Policy</Text>
-                </Pressable>
+              {/* Stage 1 Demo Accounts Card */}
+              <View style={[styles.demoPanel, Shadows.card, isDesktop && { flex: 0.9 }]}>
+                <Text style={styles.demoHeading}>STAGE 1 DEMO ACCOUNTS (ONE-TAP)</Text>
+                <View style={{ gap: Spacing.sm }}>
+                  {DEMO_CREDENTIALS.map((cred) => (
+                    <Pressable
+                      key={cred.role}
+                      onPress={() => handleQuickDemo(cred.role, cred.email, cred.password)}
+                      style={({ pressed }) => [styles.demoCard, pressed && { opacity: 0.88 }]}
+                    >
+                      <View style={styles.demoIconBox}>{roleIcon(cred.role)}</View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.demoTitle}>{cred.label}</Text>
+                        <Text style={styles.demoCreds}>
+                          {cred.email} • {cred.password}
+                        </Text>
+                      </View>
+                      <Text style={styles.demoGo}>Enter →</Text>
+                    </Pressable>
+                  ))}
+                </View>
+
+                <View style={styles.prototypeDisclaimer}>
+                  <Text style={styles.disclaimerText}>
+                    Stage 1 Prototype: Mock authentication using predefined demo credentials only — not production security.
+                  </Text>
+                </View>
+
+                <View style={styles.legalRow}>
+                  <Pressable onPress={() => router.push('/legal/terms')}>
+                    <Text style={styles.legalLink}>Terms & Conditions</Text>
+                  </Pressable>
+                  <Text style={styles.legalDot}>•</Text>
+                  <Pressable onPress={() => router.push('/legal/privacy')}>
+                    <Text style={styles.legalLink}>Privacy Policy</Text>
+                  </Pressable>
+                </View>
               </View>
             </View>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
 
       <Modal
         visible={forgotOpen}
@@ -268,19 +295,22 @@ export default function LoginScreen() {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: PadmaColors.deepTeal,
+  },
   safeArea: {
     flex: 1,
-    backgroundColor: PadmaColors.background,
   },
   scrollContent: {
     padding: Spacing.base,
     paddingBottom: Spacing.xxl,
-    maxWidth: 1080,
+    maxWidth: 980,
     width: '100%',
     alignSelf: 'center',
   },
@@ -289,78 +319,36 @@ const styles = StyleSheet.create({
     minHeight: '100%',
     paddingVertical: Spacing.xl,
   },
-  layoutGrid: {
-    gap: Spacing.lg,
-  },
-  layoutGridDesktop: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-  },
-  brandPanel: {
-    backgroundColor: PadmaColors.deepTeal,
-    borderRadius: Radius.xxl,
-    padding: Spacing.lg,
+  topHeader: {
     alignItems: 'center',
+    marginBottom: Spacing.lg,
+    position: 'relative',
   },
-  brandHeading: {
-    ...Typography.h2,
-    color: PadmaColors.white,
-    marginTop: Spacing.md,
-    textAlign: 'center',
-  },
-  brandSub: {
-    ...Typography.small,
-    color: 'rgba(255,255,255,0.8)',
-    textAlign: 'center',
-    marginTop: 6,
-    lineHeight: 19,
-  },
-  demoSection: {
-    alignSelf: 'stretch',
-    marginTop: Spacing.lg,
-    gap: Spacing.sm,
-  },
-  demoHeading: {
-    ...Typography.micro,
-    color: PadmaColors.lightGold,
-    letterSpacing: 0.7,
-    marginBottom: 4,
-  },
-  demoCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(212,177,95,0.35)',
+  backBtn: {
+    position: 'absolute',
+    left: 0,
+    top: 4,
+    width: 38,
+    height: 38,
     borderRadius: Radius.md,
-    padding: Spacing.md,
-  },
-  demoIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: Radius.sm,
-    backgroundColor: PadmaColors.white,
+    backgroundColor: 'rgba(255,255,255,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  demoTitle: {
-    ...Typography.caption,
-    color: PadmaColors.white,
-    fontWeight: '700',
+  topTag: {
+    ...Typography.small,
+    color: 'rgba(255,255,255,0.85)',
+    marginTop: 6,
   },
-  demoCreds: {
-    ...Typography.micro,
-    color: PadmaColors.lightGold,
-    marginTop: 2,
+  layoutGrid: {
+    gap: Spacing.base,
   },
-  demoGo: {
-    ...Typography.caption,
-    color: PadmaColors.gold,
-    fontWeight: '700',
+  layoutGridDesktop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
   },
   formCard: {
-    backgroundColor: PadmaColors.white,
+    backgroundColor: 'rgba(255,255,255,0.97)',
     borderRadius: Radius.xxl,
     borderWidth: 1,
     borderColor: PadmaColors.border,
@@ -371,7 +359,7 @@ const styles = StyleSheet.create({
     color: PadmaColors.textPrimary,
   },
   formSub: {
-    ...Typography.body,
+    ...Typography.small,
     color: PadmaColors.textSecondary,
     marginTop: 4,
     marginBottom: Spacing.lg,
@@ -440,9 +428,55 @@ const styles = StyleSheet.create({
     ...Typography.bodySemiBold,
     color: PadmaColors.primaryTeal,
   },
+  demoPanel: {
+    backgroundColor: 'rgba(255,255,255,0.95)',
+    borderRadius: Radius.xxl,
+    borderWidth: 1,
+    borderColor: PadmaColors.border,
+    padding: Spacing.lg,
+  },
+  demoHeading: {
+    ...Typography.micro,
+    color: PadmaColors.primaryTeal,
+    letterSpacing: 0.7,
+    marginBottom: Spacing.md,
+  },
+  demoCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    backgroundColor: PadmaColors.tealSurface,
+    borderWidth: 1,
+    borderColor: PadmaColors.borderStrong,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+  },
+  demoIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: Radius.sm,
+    backgroundColor: PadmaColors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  demoTitle: {
+    ...Typography.caption,
+    color: PadmaColors.textPrimary,
+    fontWeight: '700',
+  },
+  demoCreds: {
+    ...Typography.micro,
+    color: PadmaColors.textSecondary,
+    marginTop: 2,
+  },
+  demoGo: {
+    ...Typography.caption,
+    color: PadmaColors.primaryTeal,
+    fontWeight: '700',
+  },
   prototypeDisclaimer: {
-    marginTop: Spacing.lg,
-    backgroundColor: PadmaColors.goldTint,
+    marginTop: Spacing.base,
+    backgroundColor: '#FBF1D4',
     borderWidth: 1,
     borderColor: PadmaColors.goldBorder,
     borderRadius: Radius.md,

@@ -10,6 +10,7 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
+  ArrowLeft,
   Award,
   Bookmark,
   Briefcase,
@@ -17,8 +18,11 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  IndianRupee,
   MapPin,
+  Share2,
   ShieldCheck,
+  Stethoscope,
   Users,
   X,
 } from 'lucide-react-native';
@@ -27,11 +31,12 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { InputField } from '@/components/ui/InputField';
-import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { usePadmaPath } from '@/context/PadmaPathContext';
 import { PadmaColors, Radius, Shadows, Spacing, Typography } from '@/theme/tokens';
 import { APPLICATION_STATUS_TONE, formatINR } from '@/utils/formatters';
 import { getHospitalPresentation } from '@/utils/hospitalMasking';
+
+type DetailTab = 'details' | 'requirements' | 'benefits';
 
 export default function VacancyDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -47,8 +52,10 @@ export default function VacancyDetailsScreen() {
     savedVacancyIds,
     toggleSaveVacancy,
     applyToVacancy,
+    showToast,
   } = usePadmaPath();
 
+  const [activeTab, setActiveTab] = useState<DetailTab>('details');
   const [applyModalOpen, setApplyModalOpen] = useState(false);
   const [coverNote, setCoverNote] = useState('');
 
@@ -57,7 +64,6 @@ export default function VacancyDetailsScreen() {
   if (!vacancy) {
     return (
       <SafeAreaView style={styles.safeArea}>
-        <ScreenHeader title="Vacancy Details" showBack />
         <View style={{ padding: Spacing.base }}>
           <EmptyState
             icon={<Briefcase size={28} color={PadmaColors.primaryTeal} />}
@@ -91,25 +97,44 @@ export default function VacancyDetailsScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScreenHeader
-        title="Vacancy Details"
-        showBack
-        rightAction={
-          currentRole !== 'hospital' ? (
+    <View style={styles.root}>
+      {/* Dark-Teal Top Navigation Bar matching Reference Mockup */}
+      <SafeAreaView edges={['top']} style={styles.darkTopSafe}>
+        <View style={styles.topAppBar}>
+          <Pressable
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/(doctor)'))}
+            hitSlop={10}
+            style={styles.topIconBtn}
+          >
+            <ArrowLeft size={20} color={PadmaColors.white} />
+          </Pressable>
+
+          <Text style={styles.topBarTitle}>Vacancy Details</Text>
+
+          <View style={styles.topRightActions}>
             <Pressable
-              onPress={() => toggleSaveVacancy(vacancy.id)}
-              style={[styles.saveBtn, saved && styles.saveBtnActive]}
+              onPress={() => showToast('Anonymised vacancy reference copied')}
+              hitSlop={10}
+              style={styles.topIconBtn}
             >
-              <Bookmark
-                size={18}
-                color={saved ? PadmaColors.primaryTeal : PadmaColors.textSecondary}
-                fill={saved ? PadmaColors.primaryTeal : 'transparent'}
-              />
+              <Share2 size={18} color={PadmaColors.white} />
             </Pressable>
-          ) : null
-        }
-      />
+            {currentRole !== 'hospital' ? (
+              <Pressable
+                onPress={() => toggleSaveVacancy(vacancy.id)}
+                hitSlop={10}
+                style={styles.topIconBtn}
+              >
+                <Bookmark
+                  size={18}
+                  color={saved ? PadmaColors.gold : PadmaColors.white}
+                  fill={saved ? PadmaColors.gold : 'transparent'}
+                />
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      </SafeAreaView>
 
       <ScrollView
         contentContainerStyle={[
@@ -118,11 +143,12 @@ export default function VacancyDetailsScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={[styles.heroCard, Shadows.card]}>
+        {/* Main Summary Card */}
+        <View style={[styles.summaryCard, Shadows.card]}>
           <View style={styles.hospRow}>
-            <View style={styles.hospAvatar}>
+            <View style={[styles.hospAvatar, hospPres.isMasked && styles.hospAvatarTeal]}>
               {hospPres.isMasked ? (
-                <Building2 size={22} color={PadmaColors.gold} />
+                <Building2 size={24} color={PadmaColors.gold} />
               ) : (
                 <Text style={styles.hospLetters}>
                   {hospPres.displayName
@@ -134,85 +160,178 @@ export default function VacancyDetailsScreen() {
               )}
             </View>
             <View style={{ flex: 1 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Text style={styles.hospName}>{hospPres.displayName}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                <Text numberOfLines={1} style={styles.hospName}>
+                  {hospPres.displayName}
+                </Text>
                 {vacancy.hospitalVerified ? (
-                  <ShieldCheck size={15} color={PadmaColors.success} />
+                  <CheckCircle2 size={14} color={PadmaColors.success} />
                 ) : null}
               </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
-                <MapPin size={13} color={PadmaColors.textSecondary} />
-                <Text style={styles.locationText}>{vacancy.location}</Text>
+              <Text style={styles.jobTitle}>{vacancy.jobTitle}</Text>
+              <View style={styles.pillsRow}>
+                <Badge
+                  label={vacancy.specialization}
+                  textColor={PadmaColors.primaryTeal}
+                  backgroundColor={PadmaColors.tealTint}
+                  borderColor={PadmaColors.border}
+                />
+                <Badge
+                  label={vacancy.employmentType}
+                  textColor={vacancy.employmentType === 'Locum' ? '#9A6B12' : PadmaColors.success}
+                  backgroundColor={
+                    vacancy.employmentType === 'Locum' ? '#FBF1D4' : PadmaColors.successBg
+                  }
+                  borderColor={
+                    vacancy.employmentType === 'Locum'
+                      ? PadmaColors.goldBorder
+                      : PadmaColors.successBorder
+                  }
+                />
               </View>
             </View>
           </View>
 
-          <Text style={styles.jobTitle}>{vacancy.jobTitle}</Text>
+          <View style={styles.metaDivider} />
 
-          <View style={styles.salaryBanner}>
-            <View>
-              <Text style={styles.salaryLabel}>Maximum Salary</Text>
-              <Text style={styles.salaryValue}>{formatINR(vacancy.maximumSalary)} / month</Text>
+          <View style={styles.metaGrid}>
+            <View style={styles.metaItem}>
+              <MapPin size={14} color={PadmaColors.textSecondary} />
+              <Text style={styles.metaText}>{vacancy.location}</Text>
             </View>
-            <Badge
-              label={vacancy.employmentType}
-              textColor={PadmaColors.primaryTeal}
-              backgroundColor={PadmaColors.white}
-              borderColor={PadmaColors.borderStrong}
-            />
-          </View>
-
-          <View style={styles.pillsRow}>
-            <Badge label={vacancy.specialization} />
-            <Badge
-              label={`${vacancy.numberOfOpenings} Openings`}
-              textColor={PadmaColors.textPrimary}
-              backgroundColor={PadmaColors.background}
-              borderColor={PadmaColors.border}
-              icon={<Users size={12} color={PadmaColors.primaryTeal} />}
-            />
-            <Badge
-              label={`Deadline: ${vacancy.applicationDeadline}`}
-              textColor="#9A6B12"
-              backgroundColor={PadmaColors.goldTint}
-              borderColor={PadmaColors.goldBorder}
-              icon={<Calendar size={12} color="#9A6B12" />}
-            />
-          </View>
-        </View>
-
-        <View style={[styles.detailCard, Shadows.soft]}>
-          <View style={styles.sectionHead}>
-            <Clock size={16} color={PadmaColors.primaryTeal} />
-            <Text style={styles.sectionTitle}>Shift & Experience</Text>
-          </View>
-          <Text style={styles.bodyText}>Shift Schedule: {vacancy.shiftInformation}</Text>
-          <Text style={styles.bodyText}>Experience Required: {vacancy.experienceRequired}</Text>
-
-          <View style={[styles.sectionHead, { marginTop: Spacing.lg }]}>
-            <Award size={16} color={PadmaColors.primaryTeal} />
-            <Text style={styles.sectionTitle}>Required Qualification</Text>
-          </View>
-          <Text style={styles.bodyText}>{vacancy.requiredQualification}</Text>
-
-          <Text style={[styles.sectionTitle, { marginTop: Spacing.lg }]}>Role Description</Text>
-          <Text style={styles.bodyText}>{vacancy.jobDescription}</Text>
-
-          <Text style={[styles.sectionTitle, { marginTop: Spacing.lg }]}>Benefits</Text>
-          {vacancy.benefits.map((b) => (
-            <View key={b} style={styles.benefitRow}>
-              <CheckCircle2 size={15} color={PadmaColors.success} />
-              <Text style={styles.benefitText}>{b}</Text>
+            <View style={styles.metaItem}>
+              <Users size={14} color={PadmaColors.textSecondary} />
+              <Text style={styles.metaText}>
+                {vacancy.numberOfOpenings}{' '}
+                {vacancy.numberOfOpenings === 1 ? 'Opening' : 'Openings'}
+              </Text>
             </View>
-          ))}
+          </View>
+          <View style={[styles.metaItem, { marginTop: 6 }]}>
+            <Calendar size={14} color={PadmaColors.textSecondary} />
+            <Text style={styles.metaText}>Apply by: {vacancy.applicationDeadline}</Text>
+          </View>
         </View>
 
-        <View style={styles.privacyBanner}>
-          <ShieldCheck size={17} color={PadmaColors.primaryTeal} />
-          <Text style={styles.privacyText}>
-            Privacy Protected: Your application is initially presented to the hospital in anonymised format (#{currentDoctor.anonymisedCode}). Your phone number and email remain private.
-          </Text>
+        {/* Salary Highlight Card */}
+        <View style={[styles.salaryCard, Shadows.soft]}>
+          <View style={styles.rupeeCircle}>
+            <IndianRupee size={18} color="#9A6B12" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.salaryValue}>Up to {formatINR(vacancy.maximumSalary)} / month</Text>
+            <Text style={styles.salaryNote}>
+              Final salary based on experience and discussion
+            </Text>
+          </View>
         </View>
+
+        {/* 3-Tab Underline Switcher */}
+        <View style={styles.tabsBar}>
+          {(
+            [
+              { key: 'details', label: 'Job Details' },
+              { key: 'requirements', label: 'Requirements' },
+              { key: 'benefits', label: 'Benefits' },
+            ] as { key: DetailTab; label: string }[]
+          ).map((t) => {
+            const active = activeTab === t.key;
+            return (
+              <Pressable
+                key={t.key}
+                onPress={() => setActiveTab(t.key)}
+                style={[styles.tabBtn, active && styles.tabBtnActive]}
+              >
+                <Text style={[styles.tabText, active && styles.tabTextActive]}>
+                  {t.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Tab Content */}
+        {activeTab === 'details' ? (
+          <View style={styles.tabPanel}>
+            <Text style={styles.panelHeading}>About the Role</Text>
+            <Text style={styles.bodyText}>{vacancy.jobDescription}</Text>
+
+            <View style={[styles.infoRowCard, Shadows.soft]}>
+              <View style={styles.infoIconBox}>
+                <Briefcase size={18} color={PadmaColors.primaryTeal} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.infoRowLabel}>Employment Type</Text>
+                <Text style={styles.infoRowValue}>{vacancy.employmentType}</Text>
+              </View>
+            </View>
+
+            <View style={[styles.infoRowCard, Shadows.soft]}>
+              <View style={styles.infoIconBox}>
+                <Stethoscope size={18} color={PadmaColors.primaryTeal} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.infoRowLabel}>Department</Text>
+                <Text style={styles.infoRowValue}>{vacancy.specialization}</Text>
+              </View>
+            </View>
+
+            <View style={[styles.infoRowCard, Shadows.soft]}>
+              <View style={styles.infoIconBox}>
+                <Clock size={18} color={PadmaColors.primaryTeal} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.infoRowLabel}>Shift Schedule</Text>
+                <Text style={styles.infoRowValue}>{vacancy.shiftInformation}</Text>
+              </View>
+            </View>
+          </View>
+        ) : null}
+
+        {activeTab === 'requirements' ? (
+          <View style={styles.tabPanel}>
+            <View style={[styles.infoRowCard, Shadows.soft]}>
+              <View style={styles.infoIconBox}>
+                <Award size={18} color={PadmaColors.primaryTeal} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.infoRowLabel}>Required Qualification</Text>
+                <Text style={styles.infoRowValue}>{vacancy.requiredQualification}</Text>
+              </View>
+            </View>
+
+            <View style={[styles.infoRowCard, Shadows.soft]}>
+              <View style={styles.infoIconBox}>
+                <Briefcase size={18} color={PadmaColors.primaryTeal} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.infoRowLabel}>Experience Required</Text>
+                <Text style={styles.infoRowValue}>{vacancy.experienceRequired}</Text>
+              </View>
+            </View>
+
+            <View style={styles.privacyBanner}>
+              <ShieldCheck size={17} color={PadmaColors.primaryTeal} />
+              <Text style={styles.privacyText}>
+                Privacy Protected: Your application is initially presented in anonymised format (#{currentDoctor.anonymisedCode}). Your phone number and email remain private.
+              </Text>
+            </View>
+          </View>
+        ) : null}
+
+        {activeTab === 'benefits' ? (
+          <View style={styles.tabPanel}>
+            <Text style={styles.panelHeading}>Compensation & Benefits</Text>
+            <View style={[styles.benefitsCard, Shadows.soft]}>
+              {vacancy.benefits.map((b) => (
+                <View key={b} style={styles.benefitRow}>
+                  <CheckCircle2 size={16} color={PadmaColors.success} />
+                  <Text style={styles.benefitText}>{b}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        ) : null}
       </ScrollView>
 
       {currentRole !== 'hospital' ? (
@@ -222,36 +341,22 @@ export default function VacancyDetailsScreen() {
             { paddingBottom: Math.max(insets.bottom, Spacing.base) },
           ]}
         >
-          <Pressable
-            onPress={() => toggleSaveVacancy(vacancy.id)}
-            style={[styles.footerSaveBtn, saved && styles.saveBtnActive]}
-          >
-            <Bookmark
-              size={18}
-              color={saved ? PadmaColors.primaryTeal : PadmaColors.textPrimary}
-              fill={saved ? PadmaColors.primaryTeal : 'transparent'}
-            />
-            <Text style={styles.footerSaveText}>{saved ? 'Saved' : 'Save'}</Text>
-          </Pressable>
-
           {myApp ? (
             <Button
-              title={`Status: ${myApp.status}`}
+              title={`Application Status: ${myApp.status}`}
               onPress={() => router.push('/(doctor)/applications')}
               variant="secondary"
               size="lg"
-              style={{
-                flex: 1,
-                borderColor: APPLICATION_STATUS_TONE[myApp.status].border,
-              }}
+              fullWidth
+              style={{ borderColor: APPLICATION_STATUS_TONE[myApp.status].border }}
             />
           ) : (
             <Button
-              title="Apply Anonymously"
+              title="Apply Now"
               onPress={() => setApplyModalOpen(true)}
               variant="primary"
               size="lg"
-              style={{ flex: 1 }}
+              fullWidth
             />
           )}
         </View>
@@ -295,28 +400,45 @@ export default function VacancyDetailsScreen() {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: PadmaColors.background,
+  },
   safeArea: {
     flex: 1,
     backgroundColor: PadmaColors.background,
   },
-  saveBtn: {
-    width: 38,
-    height: 38,
+  darkTopSafe: {
+    backgroundColor: PadmaColors.deepTeal,
+  },
+  topAppBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.base,
+    paddingVertical: Spacing.md,
+  },
+  topIconBtn: {
+    width: 36,
+    height: 36,
     borderRadius: Radius.md,
-    backgroundColor: PadmaColors.white,
-    borderWidth: 1,
-    borderColor: PadmaColors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  saveBtnActive: {
-    backgroundColor: PadmaColors.tealTint,
-    borderColor: PadmaColors.borderStrong,
+  topBarTitle: {
+    ...Typography.h3,
+    color: PadmaColors.white,
+    fontSize: 17,
+  },
+  topRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   scrollContent: {
     padding: Spacing.base,
@@ -324,100 +446,180 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
-  heroCard: {
+  summaryCard: {
     backgroundColor: PadmaColors.white,
     borderRadius: Radius.xl,
     borderWidth: 1,
     borderColor: PadmaColors.border,
-    padding: Spacing.lg,
+    padding: Spacing.base,
     marginBottom: Spacing.md,
   },
   hospRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: Spacing.md,
+    alignItems: 'flex-start',
   },
   hospAvatar: {
-    width: 48,
-    height: 48,
+    width: 50,
+    height: 50,
     borderRadius: Radius.md,
     backgroundColor: PadmaColors.primaryTeal,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: Spacing.md,
   },
+  hospAvatarTeal: {
+    backgroundColor: PadmaColors.deepTeal,
+    borderWidth: 1,
+    borderColor: PadmaColors.gold,
+  },
   hospLetters: {
     ...Typography.bodySemiBold,
     color: PadmaColors.gold,
   },
   hospName: {
-    ...Typography.bodySemiBold,
-    color: PadmaColors.textPrimary,
-  },
-  locationText: {
     ...Typography.small,
     color: PadmaColors.textSecondary,
+    flexShrink: 1,
   },
   jobTitle: {
-    ...Typography.h1,
+    ...Typography.h2,
     color: PadmaColors.textPrimary,
-    marginBottom: Spacing.md,
-  },
-  salaryBanner: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: PadmaColors.tealSurface,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: PadmaColors.borderStrong,
-    padding: Spacing.md,
-    marginBottom: Spacing.md,
-  },
-  salaryLabel: {
-    ...Typography.micro,
-    color: PadmaColors.textSecondary,
-  },
-  salaryValue: {
-    ...Typography.h3,
-    color: PadmaColors.primaryTeal,
     marginTop: 2,
+    marginBottom: Spacing.sm,
   },
   pillsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: Spacing.sm,
   },
-  detailCard: {
+  metaDivider: {
+    height: 1,
+    backgroundColor: PadmaColors.background,
+    marginVertical: Spacing.md,
+  },
+  metaGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.lg,
+  },
+  metaItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  metaText: {
+    ...Typography.small,
+    color: PadmaColors.textSecondary,
+  },
+  salaryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
     backgroundColor: PadmaColors.white,
     borderRadius: Radius.xl,
     borderWidth: 1,
     borderColor: PadmaColors.border,
-    padding: Spacing.lg,
-    marginBottom: Spacing.md,
+    padding: Spacing.base,
+    marginBottom: Spacing.base,
   },
-  sectionHead: {
-    flexDirection: 'row',
+  rupeeCircle: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#FBF1D4',
+    borderWidth: 1,
+    borderColor: PadmaColors.goldBorder,
     alignItems: 'center',
-    gap: 6,
-    marginBottom: 6,
+    justifyContent: 'center',
   },
-  sectionTitle: {
+  salaryValue: {
     ...Typography.h3,
+    color: PadmaColors.textPrimary,
+  },
+  salaryNote: {
+    ...Typography.small,
+    color: PadmaColors.textSecondary,
+    marginTop: 2,
+  },
+  tabsBar: {
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+    borderBottomColor: PadmaColors.border,
+    marginBottom: Spacing.base,
+  },
+  tabBtn: {
+    flex: 1,
+    paddingVertical: 11,
+    alignItems: 'center',
+    borderBottomWidth: 2.5,
+    borderBottomColor: 'transparent',
+  },
+  tabBtnActive: {
+    borderBottomColor: PadmaColors.primaryTeal,
+  },
+  tabText: {
+    ...Typography.caption,
+    color: PadmaColors.textSecondary,
+    fontWeight: '600',
+  },
+  tabTextActive: {
     color: PadmaColors.primaryTeal,
+    fontWeight: '700',
+  },
+  tabPanel: {
+    gap: Spacing.sm,
+  },
+  panelHeading: {
+    ...Typography.h3,
+    color: PadmaColors.textPrimary,
     marginBottom: 4,
   },
   bodyText: {
     ...Typography.body,
     color: PadmaColors.textPrimary,
     lineHeight: 22,
+    marginBottom: Spacing.sm,
+  },
+  infoRowCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    backgroundColor: PadmaColors.white,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: PadmaColors.border,
+    padding: Spacing.md,
+  },
+  infoIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: Radius.md,
+    backgroundColor: PadmaColors.tealSurface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  infoRowLabel: {
+    ...Typography.small,
+    color: PadmaColors.textSecondary,
+  },
+  infoRowValue: {
+    ...Typography.bodySemiBold,
+    color: PadmaColors.textPrimary,
+    fontSize: 14,
     marginTop: 2,
+  },
+  benefitsCard: {
+    backgroundColor: PadmaColors.white,
+    borderRadius: Radius.xl,
+    borderWidth: 1,
+    borderColor: PadmaColors.border,
+    padding: Spacing.base,
+    gap: Spacing.sm,
   },
   benefitRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
-    marginTop: 6,
   },
   benefitText: {
     ...Typography.body,
@@ -427,11 +629,12 @@ const styles = StyleSheet.create({
   privacyBanner: {
     flexDirection: 'row',
     gap: Spacing.sm,
-    backgroundColor: PadmaColors.goldTint,
+    backgroundColor: '#FBF1D4',
     borderWidth: 1,
     borderColor: PadmaColors.goldBorder,
     borderRadius: Radius.md,
     padding: Spacing.md,
+    marginTop: Spacing.xs,
   },
   privacyText: {
     ...Typography.small,
@@ -444,27 +647,11 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    flexDirection: 'row',
-    gap: Spacing.md,
     backgroundColor: PadmaColors.white,
     borderTopWidth: 1,
     borderTopColor: PadmaColors.border,
     paddingHorizontal: Spacing.base,
     paddingTop: Spacing.md,
-  },
-  footerSaveBtn: {
-    height: 52,
-    paddingHorizontal: Spacing.base,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: PadmaColors.borderStrong,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  footerSaveText: {
-    ...Typography.bodySemiBold,
-    color: PadmaColors.textPrimary,
   },
   modalOverlay: {
     flex: 1,
