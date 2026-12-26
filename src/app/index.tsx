@@ -3,18 +3,16 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Building2, ChevronRight, ShieldCheck, Stethoscope } from 'lucide-react-native';
+import { Building2, ChevronRight, Stethoscope } from 'lucide-react-native';
 
 import { PadmaLogo } from '@/components/common/PadmaLogo';
 import { Button } from '@/components/ui/Button';
-import { usePadmaPath } from '@/context/PadmaPathContext';
 import { useResponsive } from '@/hooks/useResponsive';
 import { PadmaColors, Radius, Shadows, Spacing, Typography } from '@/theme/tokens';
 
 export default function WelcomeRoleScreen() {
   const router = useRouter();
   const { isDesktop } = useResponsive();
-  const { loginDemoRole } = usePadmaPath();
   const [selectedRole, setSelectedRole] = useState<'doctor' | 'hospital'>('doctor');
 
   const handleSelectRole = (role: 'doctor' | 'hospital') => {
@@ -108,17 +106,6 @@ export default function WelcomeRoleScreen() {
                 textStyle={{ fontWeight: '700', fontSize: 16 }}
               />
             </View>
-
-            <Pressable
-              onPress={() => {
-                loginDemoRole('admin');
-                router.replace('/(admin)');
-              }}
-              style={styles.adminShortcut}
-            >
-              <ShieldCheck size={14} color={PadmaColors.primaryTeal} />
-              <Text style={styles.adminShortcutText}>Super Admin Demo Portal →</Text>
-            </Pressable>
 
             <View style={styles.legalFooter}>
               <Text style={styles.legalPrefix}>By continuing, you agree to our </Text>
@@ -236,22 +223,9 @@ const styles = StyleSheet.create({
   ctaStack: {
     gap: Spacing.md,
   },
-  adminShortcut: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: Spacing.lg,
-    paddingVertical: 6,
-  },
-  adminShortcutText: {
-    ...Typography.small,
-    color: PadmaColors.primaryTeal,
-    fontWeight: '700',
-  },
   legalFooter: {
     alignItems: 'center',
-    marginTop: Spacing.md,
+    marginTop: Spacing.lg,
   },
   legalLinksRow: {
     flexDirection: 'row',

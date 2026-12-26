@@ -17,22 +17,8 @@ export interface DemoCredential {
 
 export const DEMO_CREDENTIALS: DemoCredential[] = [
   {
-    role: 'doctor',
-    label: 'Doctor Demo',
-    email: 'doctor@padmapath.demo',
-    password: 'Doctor@123',
-    subtitle: 'Dr. Arjun Menon • Cardiology',
-  },
-  {
-    role: 'hospital',
-    label: 'Hospital Demo',
-    email: 'hospital@padmapath.demo',
-    password: 'Hospital@123',
-    subtitle: 'Padma Care Multispeciality Hospital',
-  },
-  {
     role: 'admin',
-    label: 'Super Admin Demo',
+    label: 'Super Admin',
     email: 'admin@padmapath.demo',
     password: 'Admin@123',
     subtitle: 'PadmaPath Governance & Finance',

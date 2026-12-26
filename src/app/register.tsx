@@ -44,7 +44,10 @@ export default function RegisterWithConsentScreen() {
   const [stateVal, setStateVal] = useState('Karnataka');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [specialization, setSpecialization] = useState('General Medicine');
   const [referralCode, setReferralCode] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   // CRITICAL: All checkboxes MUST be unchecked by default
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -75,16 +78,20 @@ export default function RegisterWithConsentScreen() {
     setStep('consent-summary');
   };
 
-  const handleCompleteRegistration = () => {
-    registerAccount({
+  const handleCompleteRegistration = async () => {
+    setSubmitError('');
+    setSubmitting(true);
+    const res = await registerAccount({
       role,
-      fullName,
-      email,
-      orgName,
+      fullName: fullName.trim(),
+      email: email.trim(),
+      password,
+      orgName: orgName.trim(),
       hospitalType,
-      city,
-      stateVal,
-      referralCode,
+      city: city.trim(),
+      stateVal: stateVal.trim(),
+      specialization: specialization.trim() || 'General Medicine',
+      referralCode: referralCode.trim(),
       consents: {
         termsAccepted,
         privacyAccepted,
@@ -92,6 +99,11 @@ export default function RegisterWithConsentScreen() {
         marketingAccepted,
       },
     });
+    setSubmitting(false);
+    if (!res.ok) {
+      setSubmitError(res.error ?? 'Registration failed. Please try again.');
+      return;
+    }
     if (role === 'doctor') {
       router.replace('/(doctor)');
     } else {
@@ -162,6 +174,10 @@ export default function RegisterWithConsentScreen() {
                 <Text style={styles.summaryVal}>{email}</Text>
               </View>
 
+              {submitError ? (
+                <Text style={styles.consentError}>{submitError}</Text>
+              ) : null}
+
               <View style={styles.consentSummaryList}>
                 <Text style={styles.consentItem}>
                   • Terms & Conditions (v1.0-draft-IN): Accepted
@@ -185,13 +201,18 @@ export default function RegisterWithConsentScreen() {
               <View style={styles.buttonRow}>
                 <Button
                   title="Edit Details"
-                  onPress={() => setStep('form')}
+                  onPress={() => {
+                    setSubmitError('');
+                    setStep('form');
+                  }}
                   variant="outline"
+                  disabled={submitting}
                   style={{ flex: 1 }}
                 />
                 <Button
                   title="Confirm & Register"
                   onPress={handleCompleteRegistration}
+                  loading={submitting}
                   variant="primary"
                   style={{ flex: 2 }}
                 />
@@ -291,7 +312,15 @@ export default function RegisterWithConsentScreen() {
                     helperText="Extensible Stage 2 architecture field"
                   />
                 </>
-              ) : null}
+              ) : (
+                <InputField
+                  label="Primary Specialization (Optional)"
+                  value={specialization}
+                  onChangeText={setSpecialization}
+                  placeholder="Cardiology, General Medicine, Pediatrics..."
+                  helperText="No CV, certificate, or photo upload required to register."
+                />
+              )}
 
               <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
                 <View style={{ flex: 1 }}>

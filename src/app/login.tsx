@@ -15,13 +15,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   AlertCircle,
   ArrowLeft,
-  Building2,
   Check,
   CheckCircle2,
   Lock,
   Mail,
-  ShieldCheck,
-  Stethoscope,
   X,
 } from 'lucide-react-native';
 
@@ -38,17 +35,10 @@ export default function LoginScreen() {
   const router = useRouter();
   const { role: paramRole } = useLocalSearchParams<{ role?: string }>();
   const { isDesktop } = useResponsive();
-  const { loginWithCredentials, loginDemoRole } = usePadmaPath();
+  const { loginWithCredentials, loginAdminDemo } = usePadmaPath();
 
-  const initialDemo =
-    paramRole === 'hospital'
-      ? DEMO_CREDENTIALS[1]
-      : paramRole === 'admin'
-      ? DEMO_CREDENTIALS[2]
-      : DEMO_CREDENTIALS[0];
-
-  const [email, setEmail] = useState(initialDemo.email);
-  const [password, setPassword] = useState(initialDemo.password);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [loading, setLoading] = useState(false);
@@ -73,25 +63,33 @@ export default function LoginScreen() {
     const res = await loginWithCredentials(email, password);
     setLoading(false);
     if (!res.ok || !res.role) {
-      setErrorMsg(res.error ?? 'Invalid demo credentials.');
+      setErrorMsg(res.error ?? 'Invalid email or password.');
       return;
     }
     navigateForRole(res.role);
   };
 
-  const handleQuickDemo = (role: UserRole, demoEmail: string, demoPassword: string) => {
-    setEmail(demoEmail);
-    setPassword(demoPassword);
+  const handleAdminLinkPress = async () => {
+    const adminCred = DEMO_CREDENTIALS[0];
+    setEmail(adminCred.email);
+    setPassword(adminCred.password);
     setErrorMsg('');
-    loginDemoRole(role);
-    navigateForRole(role);
+    setLoading(true);
+    const res = await loginAdminDemo();
+    setLoading(false);
+    if (!res.ok) {
+      setErrorMsg(res.error ?? 'Unable to connect to backend server.');
+      return;
+    }
+    navigateForRole('admin');
   };
 
-  const roleIcon = (role: UserRole) => {
-    if (role === 'doctor') return <Stethoscope size={17} color={PadmaColors.primaryTeal} />;
-    if (role === 'hospital') return <Building2 size={17} color={PadmaColors.primaryTeal} />;
-    return <ShieldCheck size={17} color={PadmaColors.gold} />;
-  };
+  const roleLabel =
+    paramRole === 'hospital'
+      ? 'Hospital / Recruiter Portal'
+      : paramRole === 'doctor'
+      ? 'Doctor Portal'
+      : 'PadmaPath Account';
 
   return (
     <View style={styles.root}>
@@ -125,15 +123,13 @@ export default function LoginScreen() {
                 <ArrowLeft size={20} color={PadmaColors.white} />
               </Pressable>
               <PadmaLogo variant="wordmark" width={234} height={78} />
-              <Text style={styles.topTag}>Sign in to your PadmaPath account</Text>
+              <Text style={styles.topTag}>Sign in to {roleLabel}</Text>
             </View>
 
-            <View style={[styles.layoutGrid, isDesktop && styles.layoutGridDesktop]}>
-              {/* Main Login Card */}
-              <View style={[styles.formCard, Shadows.elevated, isDesktop && { flex: 1.1 }]}>
+            <View style={[styles.formCard, Shadows.elevated]}>
                 <Text style={styles.formTitle}>Welcome Back</Text>
                 <Text style={styles.formSub}>
-                  Enter demo credentials or tap a Stage 1 role card below.
+                  Sign in with your email and password, or create a new account.
                 </Text>
 
                 {errorMsg ? (
@@ -149,7 +145,7 @@ export default function LoginScreen() {
                   onChangeText={setEmail}
                   keyboardType="email-address"
                   autoCapitalize="none"
-                  placeholder="doctor@padmapath.demo"
+                  placeholder="you@example.com"
                   leftIcon={<Mail size={17} color={PadmaColors.textSecondary} />}
                 />
 
@@ -200,35 +196,6 @@ export default function LoginScreen() {
                     <Text style={styles.registerLink}>Create Account</Text>
                   </Pressable>
                 </View>
-              </View>
-
-              {/* Stage 1 Demo Accounts Card */}
-              <View style={[styles.demoPanel, Shadows.card, isDesktop && { flex: 0.9 }]}>
-                <Text style={styles.demoHeading}>STAGE 1 DEMO ACCOUNTS (ONE-TAP)</Text>
-                <View style={{ gap: Spacing.sm }}>
-                  {DEMO_CREDENTIALS.map((cred) => (
-                    <Pressable
-                      key={cred.role}
-                      onPress={() => handleQuickDemo(cred.role, cred.email, cred.password)}
-                      style={({ pressed }) => [styles.demoCard, pressed && { opacity: 0.88 }]}
-                    >
-                      <View style={styles.demoIconBox}>{roleIcon(cred.role)}</View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.demoTitle}>{cred.label}</Text>
-                        <Text style={styles.demoCreds}>
-                          {cred.email} • {cred.password}
-                        </Text>
-                      </View>
-                      <Text style={styles.demoGo}>Enter →</Text>
-                    </Pressable>
-                  ))}
-                </View>
-
-                <View style={styles.prototypeDisclaimer}>
-                  <Text style={styles.disclaimerText}>
-                    Stage 1 Prototype: Mock authentication using predefined demo credentials only — not production security.
-                  </Text>
-                </View>
 
                 <View style={styles.legalRow}>
                   <Pressable onPress={() => router.push('/legal/terms')}>
@@ -238,8 +205,11 @@ export default function LoginScreen() {
                   <Pressable onPress={() => router.push('/legal/privacy')}>
                     <Text style={styles.legalLink}>Privacy Policy</Text>
                   </Pressable>
+                  <Text style={styles.legalDot}>•</Text>
+                  <Pressable onPress={handleAdminLinkPress} disabled={loading}>
+                    <Text style={styles.adminTextLink}>Admin</Text>
+                  </Pressable>
                 </View>
-              </View>
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
@@ -262,9 +232,9 @@ export default function LoginScreen() {
             {resetSent ? (
               <View style={styles.resetDone}>
                 <CheckCircle2 size={44} color={PadmaColors.success} />
-                <Text style={styles.resetTitle}>Reset Instructions Simulated</Text>
+                <Text style={styles.resetTitle}>Reset Request Recorded</Text>
                 <Text style={styles.resetDesc}>
-                  In Stage 1 prototype mode, no email is dispatched. Use the demo credentials on the login screen.
+                  Password reset emails are not enabled in this environment. Contact PadmaPath Super Admin if you need help recovering your account.
                 </Text>
                 <Button
                   title="Return to Login"
@@ -310,7 +280,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     padding: Spacing.base,
     paddingBottom: Spacing.xxl,
-    maxWidth: 980,
+    maxWidth: 480,
     width: '100%',
     alignSelf: 'center',
   },
@@ -339,13 +309,6 @@ const styles = StyleSheet.create({
     ...Typography.small,
     color: 'rgba(255,255,255,0.85)',
     marginTop: 6,
-  },
-  layoutGrid: {
-    gap: Spacing.base,
-  },
-  layoutGridDesktop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
   },
   formCard: {
     backgroundColor: 'rgba(255,255,255,0.97)',
@@ -428,65 +391,6 @@ const styles = StyleSheet.create({
     ...Typography.bodySemiBold,
     color: PadmaColors.primaryTeal,
   },
-  demoPanel: {
-    backgroundColor: 'rgba(255,255,255,0.95)',
-    borderRadius: Radius.xxl,
-    borderWidth: 1,
-    borderColor: PadmaColors.border,
-    padding: Spacing.lg,
-  },
-  demoHeading: {
-    ...Typography.micro,
-    color: PadmaColors.primaryTeal,
-    letterSpacing: 0.7,
-    marginBottom: Spacing.md,
-  },
-  demoCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    backgroundColor: PadmaColors.tealSurface,
-    borderWidth: 1,
-    borderColor: PadmaColors.borderStrong,
-    borderRadius: Radius.md,
-    padding: Spacing.md,
-  },
-  demoIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: Radius.sm,
-    backgroundColor: PadmaColors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  demoTitle: {
-    ...Typography.caption,
-    color: PadmaColors.textPrimary,
-    fontWeight: '700',
-  },
-  demoCreds: {
-    ...Typography.micro,
-    color: PadmaColors.textSecondary,
-    marginTop: 2,
-  },
-  demoGo: {
-    ...Typography.caption,
-    color: PadmaColors.primaryTeal,
-    fontWeight: '700',
-  },
-  prototypeDisclaimer: {
-    marginTop: Spacing.base,
-    backgroundColor: '#FBF1D4',
-    borderWidth: 1,
-    borderColor: PadmaColors.goldBorder,
-    borderRadius: Radius.md,
-    padding: Spacing.md,
-  },
-  disclaimerText: {
-    ...Typography.small,
-    color: PadmaColors.textPrimary,
-    textAlign: 'center',
-  },
   legalRow: {
     flexDirection: 'row',
     justifyContent: 'center',
@@ -497,6 +401,11 @@ const styles = StyleSheet.create({
   legalLink: {
     ...Typography.small,
     color: PadmaColors.primaryTeal,
+    fontWeight: '600',
+  },
+  adminTextLink: {
+    ...Typography.small,
+    color: PadmaColors.textSecondary,
     fontWeight: '600',
   },
   legalDot: {

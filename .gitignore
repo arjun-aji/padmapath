@@ -2,6 +2,8 @@
 
 # dependencies
 node_modules/
+node_modules_old/
+assets/images/healthcare_old/
 
 # Expo
 .expo/
@@ -31,7 +33,11 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
 .env*.local
+server/.env
+server/node_modules/
+server/node_modules_old/
 
 # typescript
 *.tsbuildinfo

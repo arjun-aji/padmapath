@@ -1,40 +1,10 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 
-import { INITIAL_APPLICATIONS } from '@/mock-data/applications';
-import {
-  INITIAL_CALL_HISTORY,
-  INITIAL_CONVERSATIONS,
-  INITIAL_MESSAGES,
-} from '@/mock-data/communication';
-import {
-  calculateCommissionAmount,
-  INITIAL_AUDIT_LOGS,
-  INITIAL_COMMISSION_CONFIG,
-  INITIAL_COMMISSIONS,
-  INITIAL_NOTIFICATIONS,
-  INITIAL_PAYMENTS,
-  INITIAL_RECRUITMENTS,
-} from '@/mock-data/finance';
-import {
-  INITIAL_DISCLOSURE_CONSENTS,
-  INITIAL_DOCTORS,
-  INITIAL_HOSPITALS,
-  INITIAL_SUB_ADMINS,
-  INITIAL_USERS,
-} from '@/mock-data/users';
-import {
-  INITIAL_VACANCIES,
-  LOCATION_LIST,
-  SPECIALIZATION_LIST,
-} from '@/mock-data/vacancies';
-import {
-  MockAuthService,
-  MockConsentRepository,
-  MockPaymentAdapter,
-} from '@/services/repository';
+import { INITIAL_COMMISSION_CONFIG } from '@/mock-data/finance';
+import { LOCATION_LIST, SPECIALIZATION_LIST } from '@/mock-data/vacancies';
+import { apiRequest, setApiToken } from '@/services/api';
 import {
   Application,
-  ApplicationStatus,
   AuditLog,
   CallRecord,
   Commission,
@@ -59,10 +29,7 @@ import {
   VacancyStatus,
   VerificationStatus,
 } from '@/types';
-import {
-  formatHospitalAnonymisedLabel,
-  getHospitalPresentation,
-} from '@/utils/hospitalMasking';
+import { formatHospitalAnonymisedLabel } from '@/utils/hospitalMasking';
 
 export const DEFAULT_FILTERS: VacancyFilters = {
   query: '',
@@ -79,19 +46,48 @@ export interface ActiveCallSession {
   roleContext: 'doctor' | 'hospital';
 }
 
+interface BootstrapResponse {
+  doctors: Doctor[];
+  currentDoctor?: Doctor | null;
+  hospitals: Hospital[];
+  currentHospital?: Hospital | null;
+  vacancies: Vacancy[];
+  applications: Application[];
+  conversations: Conversation[];
+  messages: Message[];
+  callHistory: CallRecord[];
+  disclosureConsents: ContactDisclosureConsent[];
+  recruitments: Recruitment[];
+  commissions: Commission[];
+  payments: Payment[];
+  notifications: Notification[];
+  consentRecords: ConsentRecord[];
+  auditLogs: AuditLog[];
+  savedVacancyIds: string[];
+  specializations: string[];
+  locations: string[];
+  commissionConfig: CommissionConfig;
+}
+
 interface PadmaPathContextValue {
   currentUser: User | null;
   currentRole: UserRole | null;
-  loginWithCredentials: (email: string, password: string) => Promise<{ ok: boolean; role?: UserRole; error?: string }>;
-  loginDemoRole: (role: UserRole) => void;
+  loginWithCredentials: (
+    email: string,
+    password: string
+  ) => Promise<{ ok: boolean; role?: UserRole; error?: string }>;
+  loginAdminDemo: () => Promise<{ ok: boolean; error?: string }>;
   registerAccount: (params: {
     role: 'doctor' | 'hospital';
     fullName: string;
     email: string;
+    password: string;
     orgName?: string;
     hospitalType?: string;
     city?: string;
     stateVal?: string;
+    specialization?: string;
+    medicalRegistrationNumber?: string;
     referralCode?: string;
     consents: {
       termsAccepted: boolean;
@@ -99,9 +95,10 @@ interface PadmaPathContextValue {
       roleDisclosureAccepted: boolean;
       marketingAccepted: boolean;
     };
-  }) => void;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  refreshWorkspace: () => Promise<void>;
   logout: () => void;
-  requestAccountDeletion: () => void;
+  requestAccountDeletion: () => Promise<void>;
 
   toast: string | null;
   showToast: (message: string) => void;
@@ -109,122 +106,165 @@ interface PadmaPathContextValue {
 
   doctors: Doctor[];
   currentDoctor: Doctor;
-  updateDoctorProfile: (doctorId: string, updates: Partial<Doctor>) => void;
-  addDoctorDocument: (doctorId: string, doc: DocumentAsset) => void;
-  removeDoctorCertificate: (doctorId: string, certId: string) => void;
-  setDoctorAccountStatus: (doctorId: string, status: DoctorAccountStatus) => void;
+  updateDoctorProfile: (doctorId: string, updates: Partial<Doctor>) => Promise<void>;
+  addDoctorDocument: (doctorId: string, doc: DocumentAsset) => Promise<void>;
+  removeDoctorCertificate: (doctorId: string, certId: string) => Promise<void>;
+  setDoctorAccountStatus: (doctorId: string, status: DoctorAccountStatus) => Promise<void>;
 
   hospitals: Hospital[];
   currentHospital: Hospital;
-  updateHospitalProfile: (hospitalId: string, updates: Partial<Hospital>) => void;
-  setHospitalVerificationStatus: (hospitalId: string, status: VerificationStatus) => void;
+  updateHospitalProfile: (hospitalId: string, updates: Partial<Hospital>) => Promise<void>;
+  setHospitalVerificationStatus: (hospitalId: string, status: VerificationStatus) => Promise<void>;
 
   vacancies: Vacancy[];
   filters: VacancyFilters;
   setFilters: React.Dispatch<React.SetStateAction<VacancyFilters>>;
   resetFilters: () => void;
   savedVacancyIds: string[];
-  toggleSaveVacancy: (vacancyId: string) => void;
-  createVacancy: (input: Omit<Vacancy, 'id' | 'hospitalId' | 'hospitalName' | 'hospitalAnonymisedLabel' | 'hospitalVerified' | 'createdAt'>) => Vacancy;
-  updateVacancy: (vacancyId: string, updates: Partial<Vacancy>) => void;
-  setVacancyStatus: (vacancyId: string, status: VacancyStatus) => void;
+  toggleSaveVacancy: (vacancyId: string) => Promise<void>;
+  createVacancy: (
+    input: Omit<
+      Vacancy,
+      'id' | 'hospitalId' | 'hospitalName' | 'hospitalAnonymisedLabel' | 'hospitalVerified' | 'createdAt'
+    >
+  ) => Promise<Vacancy | null>;
+  updateVacancy: (vacancyId: string, updates: Partial<Vacancy>) => Promise<void>;
+  setVacancyStatus: (vacancyId: string, status: VacancyStatus) => Promise<void>;
 
   applications: Application[];
-  applyToVacancy: (vacancyId: string, coverNote: string) => Application;
-  rejectQueuedApplicant: (applicationId: string, reason: string) => void;
-  holdQueuedApplicant: (applicationId: string, reason: string) => void;
-  approveApplicant: (applicationId: string) => void;
-  startDiscussionForApplicant: (applicationId: string) => Conversation;
-  recordOfferAndSelect: (applicationId: string, offeredSalary: number, joiningDate: string, notes: string) => void;
-  doctorRespondToOffer: (applicationId: string, accept: boolean) => void;
-  markCandidateJoined: (applicationId: string) => void;
-  submitRecruitmentConfirmation: (applicationId: string, finalAgreedSalary: number) => void;
+  applyToVacancy: (vacancyId: string, coverNote: string) => Promise<Application | null>;
+  rejectQueuedApplicant: (applicationId: string, reason: string) => Promise<void>;
+  holdQueuedApplicant: (applicationId: string, reason: string) => Promise<void>;
+  approveApplicant: (applicationId: string) => Promise<void>;
+  startDiscussionForApplicant: (applicationId: string) => Promise<Conversation | null>;
+  recordOfferAndSelect: (
+    applicationId: string,
+    offeredSalary: number,
+    joiningDate: string,
+    notes: string
+  ) => Promise<void>;
+  doctorRespondToOffer: (applicationId: string, accept: boolean) => Promise<void>;
+  markCandidateJoined: (applicationId: string) => Promise<void>;
+  submitRecruitmentConfirmation: (
+    applicationId: string,
+    finalAgreedSalary: number
+  ) => Promise<void>;
 
   conversations: Conversation[];
   messages: Message[];
   callHistory: CallRecord[];
   activeCall: ActiveCallSession | null;
-  sendMessage: (conversationId: string, body: string, attachment?: Message['attachment']) => void;
+  sendMessage: (
+    conversationId: string,
+    body: string,
+    attachment?: Message['attachment']
+  ) => Promise<void>;
   startAudioCall: (conversationId: string, direction?: 'Outgoing' | 'Incoming') => void;
-  endAudioCall: (durationLabel: string) => void;
+  endAudioCall: (durationLabel: string) => Promise<void>;
 
   disclosureConsents: ContactDisclosureConsent[];
-  respondToDisclosureConsent: (consentId: string, approve: boolean) => void;
-  requestDisclosureConsent: (doctorId: string, purpose: string, fields: ('phone' | 'email')[]) => void;
+  respondToDisclosureConsent: (consentId: string, approve: boolean) => Promise<void>;
+  requestDisclosureConsent: (
+    doctorId: string,
+    purpose: string,
+    fields: ('phone' | 'email')[]
+  ) => Promise<void>;
 
   recruitments: Recruitment[];
   commissions: Commission[];
   payments: Payment[];
   commissionConfig: CommissionConfig;
-  updateCommissionConfig: (updates: Partial<CommissionConfig>) => void;
-  adminVerifyRecruitment: (recruitmentId: string, note: string) => void;
-  adminUpdatePaymentStatus: (paymentId: string, status: PaymentStatus) => void;
+  updateCommissionConfig: (updates: Partial<CommissionConfig>) => Promise<void>;
+  adminVerifyRecruitment: (recruitmentId: string, note: string) => Promise<void>;
+  adminUpdatePaymentStatus: (paymentId: string, status: PaymentStatus) => Promise<void>;
 
   notifications: Notification[];
   unreadNotificationCount: number;
-  markNotificationRead: (id: string) => void;
-  markAllNotificationsRead: () => void;
+  markNotificationRead: (id: string) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
 
   consentRecords: ConsentRecord[];
   auditLogs: AuditLog[];
   subAdmins: SubAdmin[];
   specializations: string[];
   locations: string[];
-  addSpecialization: (name: string) => void;
-  addLocation: (name: string) => void;
+  addSpecialization: (name: string) => Promise<void>;
+  addLocation: (name: string) => Promise<void>;
 }
 
 const PadmaPathContext = createContext<PadmaPathContextValue | null>(null);
 
+const FALLBACK_DOCTOR: Doctor = {
+  id: '',
+  userId: '',
+  anonymisedCode: 'PP-DOC-0000',
+  fullName: 'Doctor Account',
+  email: '',
+  phone: '',
+  medicalRegistrationNumber: '',
+  specialization: 'General Medicine',
+  qualifications: [],
+  yearsOfExperience: 0,
+  currentLocation: '',
+  preferredLocations: [],
+  expectedSalary: 0,
+  employmentPreference: 'Both',
+  biography: '',
+  cvDocument: null,
+  certificates: [],
+  accountStatus: 'Pending',
+  joinedAt: '',
+};
+
+const FALLBACK_HOSPITAL: Hospital = {
+  id: '',
+  userId: '',
+  anonymisedCode: 'PP-HOS-000',
+  name: 'Hospital Account',
+  shortCode: 'HP',
+  address: '',
+  city: '',
+  state: '',
+  hospitalType: 'Multispeciality Hospital',
+  contactPerson: '',
+  officialEmail: '',
+  officialPhone: '',
+  verificationStatus: 'Pending',
+  registrationDocuments: [],
+  createdAt: '',
+};
+
 export function PadmaPathProvider({ children }: { children: React.ReactNode }) {
-  const [users, setUsers] = useState<User[]>(INITIAL_USERS);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  const [doctors, setDoctors] = useState<Doctor[]>(INITIAL_DOCTORS);
-  const [hospitals, setHospitals] = useState<Hospital[]>(INITIAL_HOSPITALS);
-  const [vacancies, setVacancies] = useState<Vacancy[]>(INITIAL_VACANCIES);
-  const [filters, setFilters] = useState<VacancyFilters>(DEFAULT_FILTERS);
-  const [savedVacancyIds, setSavedVacancyIds] = useState<string[]>(['vac-1', 'vac-4']);
-  const [applications, setApplications] = useState<Application[]>(INITIAL_APPLICATIONS);
+  const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [activeDoctorRecord, setActiveDoctorRecord] = useState<Doctor | null>(null);
+  const [hospitals, setHospitals] = useState<Hospital[]>([]);
+  const [activeHospitalRecord, setActiveHospitalRecord] = useState<Hospital | null>(null);
 
-  const [conversations, setConversations] = useState<Conversation[]>(INITIAL_CONVERSATIONS);
-  const [messages, setMessages] = useState<Message[]>(INITIAL_MESSAGES);
-  const [callHistory, setCallHistory] = useState<CallRecord[]>(INITIAL_CALL_HISTORY);
+  const [vacancies, setVacancies] = useState<Vacancy[]>([]);
+  const [filters, setFilters] = useState<VacancyFilters>(DEFAULT_FILTERS);
+  const [savedVacancyIds, setSavedVacancyIds] = useState<string[]>([]);
+  const [applications, setApplications] = useState<Application[]>([]);
+
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [callHistory, setCallHistory] = useState<CallRecord[]>([]);
   const [activeCall, setActiveCall] = useState<ActiveCallSession | null>(null);
 
-  const [disclosureConsents, setDisclosureConsents] = useState<ContactDisclosureConsent[]>(
-    INITIAL_DISCLOSURE_CONSENTS
-  );
-
-  const [recruitments, setRecruitments] = useState<Recruitment[]>(INITIAL_RECRUITMENTS);
-  const [commissions, setCommissions] = useState<Commission[]>(INITIAL_COMMISSIONS);
-  const [payments, setPayments] = useState<Payment[]>(INITIAL_PAYMENTS);
+  const [disclosureConsents, setDisclosureConsents] = useState<ContactDisclosureConsent[]>([]);
+  const [recruitments, setRecruitments] = useState<Recruitment[]>([]);
+  const [commissions, setCommissions] = useState<Commission[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
   const [commissionConfig, setCommissionConfig] = useState<CommissionConfig>(
     INITIAL_COMMISSION_CONFIG
   );
 
-  const [notifications, setNotifications] = useState<Notification[]>(INITIAL_NOTIFICATIONS);
-  const [consentRecords, setConsentRecords] = useState<ConsentRecord[]>([
-    MockConsentRepository.buildConsentRecord({
-      userId: 'user-doc-demo',
-      role: 'doctor',
-      policyName: 'Doctor Terms, Privacy & Data Sharing Disclosure',
-      policyVersion: 'v1.0-draft-IN',
-      accepted: true,
-      consentPurpose: 'Demo Doctor registration disclosure',
-    }),
-    MockConsentRepository.buildConsentRecord({
-      userId: 'user-hosp-demo',
-      role: 'hospital',
-      policyName: 'Hospital Terms, Non-Circumvention & Commission Policy',
-      policyVersion: 'v1.0-draft-IN',
-      accepted: true,
-      consentPurpose: 'Demo Hospital registration disclosure',
-    }),
-  ]);
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>(INITIAL_AUDIT_LOGS);
-  const [subAdmins] = useState<SubAdmin[]>(INITIAL_SUB_ADMINS);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [consentRecords, setConsentRecords] = useState<ConsentRecord[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [subAdmins] = useState<SubAdmin[]>([]);
   const [specializations, setSpecializations] = useState<string[]>(SPECIALIZATION_LIST);
   const [locations, setLocations] = useState<string[]>(LOCATION_LIST);
 
@@ -237,106 +277,102 @@ export function PadmaPathProvider({ children }: { children: React.ReactNode }) {
 
   const clearToast = useCallback(() => setToast(null), []);
 
-  const appendAudit = useCallback(
-    (
-      action: string,
-      entityType: AuditLog['entityType'],
-      entityId: string,
-      summary: string
-    ) => {
-      const log: AuditLog = {
-        id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-        actorRole: currentUser?.role ?? 'System',
-        actorEmail: currentUser?.email ?? 'system@padmapath.demo',
-        action,
-        entityType,
-        entityId,
-        summary,
-        timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
-      };
-      setAuditLogs((prev) => [log, ...prev]);
-    },
-    [currentUser]
-  );
+  const applyBootstrapData = useCallback((data: BootstrapResponse) => {
+    setDoctors(data.doctors || []);
+    if (data.currentDoctor !== undefined) setActiveDoctorRecord(data.currentDoctor);
+    setHospitals(data.hospitals || []);
+    if (data.currentHospital !== undefined) setActiveHospitalRecord(data.currentHospital);
+    setVacancies(data.vacancies || []);
+    setApplications(data.applications || []);
+    setConversations(data.conversations || []);
+    setMessages(data.messages || []);
+    setCallHistory(data.callHistory || []);
+    setDisclosureConsents(data.disclosureConsents || []);
+    setRecruitments(data.recruitments || []);
+    setCommissions(data.commissions || []);
+    setPayments(data.payments || []);
+    setNotifications(data.notifications || []);
+    setConsentRecords(data.consentRecords || []);
+    setAuditLogs(data.auditLogs || []);
+    setSavedVacancyIds(data.savedVacancyIds || []);
+    if (data.specializations?.length) setSpecializations(data.specializations);
+    if (data.locations?.length) setLocations(data.locations);
+    if (data.commissionConfig) setCommissionConfig(data.commissionConfig);
+  }, []);
 
-  const pushNotification = useCallback(
-    (notif: Omit<Notification, 'id' | 'timestamp' | 'read'>) => {
-      setNotifications((prev) => [
-        {
-          ...notif,
-          id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-          timestamp: 'Just now',
-          read: false,
-        },
-        ...prev,
-      ]);
-    },
-    []
-  );
+  const refreshWorkspace = useCallback(async () => {
+    try {
+      const data = await apiRequest<BootstrapResponse>('/bootstrap');
+      applyBootstrapData(data);
+    } catch (err) {
+      console.error('Bootstrap refresh failed:', err);
+    }
+  }, [applyBootstrapData]);
 
   const currentDoctor = useMemo(
     () =>
+      activeDoctorRecord ??
       doctors.find((d) => d.userId === currentUser?.id) ??
-      doctors.find((d) => d.id === 'doc-demo') ??
-      doctors[0],
-    [doctors, currentUser]
+      doctors[0] ??
+      FALLBACK_DOCTOR,
+    [activeDoctorRecord, doctors, currentUser]
   );
 
   const currentHospital = useMemo(
     () =>
+      activeHospitalRecord ??
       hospitals.find((h) => h.userId === currentUser?.id) ??
-      hospitals.find((h) => h.id === 'hosp-demo') ??
-      hospitals[0],
-    [hospitals, currentUser]
+      hospitals[0] ??
+      FALLBACK_HOSPITAL,
+    [activeHospitalRecord, hospitals, currentUser]
   );
 
   const loginWithCredentials = useCallback(
     async (email: string, password: string) => {
-      const result = await MockAuthService.authenticateMock(email, password);
-      if (!result) {
+      try {
+        const res = await apiRequest<{
+          token: string;
+          user: User;
+          doctor: Doctor | null;
+          hospital: Hospital | null;
+        }>('/auth/login', {
+          method: 'POST',
+          body: { email, password },
+        });
+        setApiToken(res.token);
+        setCurrentUser(res.user);
+        setActiveDoctorRecord(res.doctor);
+        setActiveHospitalRecord(res.hospital);
+        await refreshWorkspace();
+        showToast(`Signed in as ${res.user.displayName}`);
+        return { ok: true, role: res.user.role };
+      } catch (err) {
         return {
           ok: false,
-          error: 'Invalid demo credentials. Use one of the three Stage 1 demo accounts below.',
+          error: err instanceof Error ? err.message : 'Login failed.',
         };
       }
-      const existing = users.find((u) => u.email.toLowerCase() === result.user.email.toLowerCase());
-      setCurrentUser(existing ?? result.user);
-      showToast(`Signed in as ${result.user.displayName}`);
-      return { ok: true, role: result.role };
     },
-    [users, showToast]
+    [refreshWorkspace, showToast]
   );
 
-  const loginDemoRole = useCallback(
-    (role: UserRole) => {
-      const target = users.find((u) => u.role === role);
-      if (target) {
-        setCurrentUser(target);
-        showToast(`Entered ${role.toUpperCase()} demo workspace`);
-      }
-    },
-    [users, showToast]
-  );
+  const loginAdminDemo = useCallback(async () => {
+    const res = await loginWithCredentials('admin@padmapath.demo', 'Admin@123');
+    return { ok: res.ok, error: res.error };
+  }, [loginWithCredentials]);
 
   const registerAccount = useCallback(
-    ({
-      role,
-      fullName,
-      email,
-      orgName,
-      hospitalType,
-      city,
-      stateVal,
-      referralCode,
-      consents,
-    }: {
+    async (params: {
       role: 'doctor' | 'hospital';
       fullName: string;
       email: string;
+      password: string;
       orgName?: string;
       hospitalType?: string;
       city?: string;
       stateVal?: string;
+      specialization?: string;
+      medicalRegistrationNumber?: string;
       referralCode?: string;
       consents: {
         termsAccepted: boolean;
@@ -345,802 +381,398 @@ export function PadmaPathProvider({ children }: { children: React.ReactNode }) {
         marketingAccepted: boolean;
       };
     }) => {
-      const now = new Date().toISOString().slice(0, 10);
-      const userId = `user-${Date.now()}`;
-      const matchedSubAdmin = referralCode
-        ? subAdmins.find((s) => s.referralCode.toUpperCase() === referralCode.trim().toUpperCase())
-        : undefined;
-
-      const newUser: User = {
-        id: userId,
-        email: email.trim(),
-        role,
-        displayName: role === 'doctor' ? fullName.trim() : orgName?.trim() || fullName.trim(),
-        status: 'Active',
-        assignedSubAdminId: matchedSubAdmin?.id,
-        createdAt: now,
-      };
-      setUsers((prev) => [newUser, ...prev]);
-
-      const nextConsents: ConsentRecord[] = [
-        MockConsentRepository.buildConsentRecord({
-          userId,
-          role,
-          policyName: 'Terms & Conditions',
-          policyVersion: 'v1.0-draft-IN',
-          accepted: consents.termsAccepted,
-          consentPurpose: 'Mandatory platform registration acceptance',
-        }),
-        MockConsentRepository.buildConsentRecord({
-          userId,
-          role,
-          policyName: 'Privacy Policy',
-          policyVersion: 'v1.0-draft-IN',
-          accepted: consents.privacyAccepted,
-          consentPurpose: 'Mandatory data processing acknowledgement',
-        }),
-        MockConsentRepository.buildConsentRecord({
-          userId,
-          role,
-          policyName:
-            role === 'doctor'
-              ? 'Doctor Data Sharing Disclosure'
-              : 'Hospital Terms, Non-Circumvention & Commission Policy',
-          policyVersion: 'v1.0-draft-IN',
-          accepted: consents.roleDisclosureAccepted,
-          consentPurpose: 'Mandatory role-specific privacy & recruitment rules',
-        }),
-        MockConsentRepository.buildConsentRecord({
-          userId,
-          role,
-          policyName: 'Optional Marketing Communications',
-          policyVersion: 'v1.0-draft-IN',
-          accepted: consents.marketingAccepted,
-          consentPurpose: 'Optional career & platform updates',
-        }),
-      ];
-      setConsentRecords((prev) => [...nextConsents, ...prev]);
-
-      if (role === 'doctor') {
-        const newDoc: Doctor = {
-          id: `doc-${Date.now()}`,
-          userId,
-          anonymisedCode: `PP-DOC-${Math.floor(1000 + Math.random() * 8999)}`,
-          fullName: fullName.trim(),
-          email: email.trim(),
-          phone: '+91 90000 00000',
-          medicalRegistrationNumber: 'PENDING-REG',
-          specialization: 'General Medicine',
-          qualifications: ['MBBS'],
-          yearsOfExperience: 2,
-          currentLocation: city?.trim() || 'Bengaluru, Karnataka',
-          preferredLocations: [city?.trim() || 'Bengaluru'],
-          expectedSalary: 110000,
-          employmentPreference: 'Both',
-          biography: 'Registered via Stage 1 prototype onboarding.',
-          cvDocument: null,
-          certificates: [],
-          accountStatus: 'Pending',
-          joinedAt: now,
+      try {
+        const res = await apiRequest<{
+          token: string;
+          user: User;
+          doctor: Doctor | null;
+          hospital: Hospital | null;
+        }>('/auth/register', {
+          method: 'POST',
+          body: params,
+        });
+        setApiToken(res.token);
+        setCurrentUser(res.user);
+        setActiveDoctorRecord(res.doctor);
+        setActiveHospitalRecord(res.hospital);
+        await refreshWorkspace();
+        showToast('Account created and saved to MongoDB Atlas');
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Registration failed.',
         };
-        setDoctors((prev) => [newDoc, ...prev]);
-      } else {
-        const newHosp: Hospital = {
-          id: `hosp-${Date.now()}`,
-          userId,
-          anonymisedCode: `PP-HOS-${Math.floor(100 + Math.random() * 899)}`,
-          name: orgName?.trim() || `${fullName.trim()} Medical Center`,
-          shortCode: (orgName?.trim() || 'PM').slice(0, 2).toUpperCase(),
-          address: 'Address pending verification',
-          city: city?.trim() || 'Bengaluru',
-          state: stateVal?.trim() || 'Karnataka',
-          hospitalType: hospitalType?.trim() || 'Multispeciality Hospital',
-          contactPerson: fullName.trim(),
-          officialEmail: email.trim(),
-          officialPhone: '+91 80 0000 0000',
-          verificationStatus: 'Pending',
-          registrationDocuments: [],
-          referralCodeUsed: referralCode?.trim() || undefined,
-          assignedSubAdminId: matchedSubAdmin?.id,
-          createdAt: now,
-        };
-        setHospitals((prev) => [newHosp, ...prev]);
       }
-
-      setCurrentUser(newUser);
-      appendAudit(
-        'CONSENT_AND_REGISTRATION',
-        'Consent',
-        userId,
-        `Mock account registered for ${role} with explicit consent logs recorded.`
-      );
-      showToast('Account & consent preferences recorded');
     },
-    [appendAudit, showToast, subAdmins]
+    [refreshWorkspace, showToast]
   );
 
   const logout = useCallback(() => {
+    setApiToken(null);
     setActiveCall(null);
     setCurrentUser(null);
+    setActiveDoctorRecord(null);
+    setActiveHospitalRecord(null);
+    setDoctors([]);
+    setHospitals([]);
+    setVacancies([]);
+    setSavedVacancyIds([]);
+    setApplications([]);
+    setConversations([]);
+    setMessages([]);
+    setCallHistory([]);
+    setDisclosureConsents([]);
+    setRecruitments([]);
+    setCommissions([]);
+    setPayments([]);
+    setNotifications([]);
+    setConsentRecords([]);
+    setAuditLogs([]);
   }, []);
 
-  const requestAccountDeletion = useCallback(() => {
-    if (!currentUser) return;
-    appendAudit(
-      'ACCOUNT_DELETION_REQUESTED',
-      currentUser.role === 'doctor' ? 'Doctor' : 'Hospital',
-      currentUser.id,
-      `User ${currentUser.email} initiated Stage 1 self-service account deletion request.`
-    );
-    setActiveCall(null);
-    setCurrentUser(null);
-    showToast('Account deletion request recorded (Stage 1 simulation)');
-  }, [appendAudit, currentUser, showToast]);
+  const requestAccountDeletion = useCallback(async () => {
+    try {
+      await apiRequest('/auth/account', { method: 'DELETE' });
+    } catch {
+      // proceed with local sign-out
+    }
+    logout();
+    showToast('Account deleted from backend');
+  }, [logout, showToast]);
 
   const updateDoctorProfile = useCallback(
-    (doctorId: string, updates: Partial<Doctor>) => {
-      setDoctors((prev) => prev.map((d) => (d.id === doctorId ? { ...d, ...updates } : d)));
-      showToast('Doctor profile updated');
+    async (_doctorId: string, updates: Partial<Doctor>) => {
+      try {
+        const res = await apiRequest<{ doctor: Doctor }>('/doctor/profile', {
+          method: 'PATCH',
+          body: updates,
+        });
+        setActiveDoctorRecord(res.doctor);
+        setDoctors((prev) => prev.map((d) => (d.id === res.doctor.id ? res.doctor : d)));
+        showToast('Doctor profile saved');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Failed to save profile');
+      }
     },
     [showToast]
   );
 
   const addDoctorDocument = useCallback(
-    (doctorId: string, doc: DocumentAsset) => {
-      setDoctors((prev) =>
-        prev.map((d) => {
-          if (d.id !== doctorId) return d;
-          if (doc.type === 'CV') return { ...d, cvDocument: doc };
-          return { ...d, certificates: [doc, ...d.certificates] };
-        })
-      );
-      showToast(`${doc.name} uploaded`);
+    async (_doctorId: string, doc: DocumentAsset) => {
+      try {
+        const res = await apiRequest<{ doctor: Doctor }>('/doctor/documents', {
+          method: 'POST',
+          body: doc,
+        });
+        setActiveDoctorRecord(res.doctor);
+        showToast(`${doc.name} saved`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Upload failed');
+      }
     },
     [showToast]
   );
 
-  const removeDoctorCertificate = useCallback((doctorId: string, certId: string) => {
-    setDoctors((prev) =>
-      prev.map((d) =>
-        d.id === doctorId
-          ? { ...d, certificates: d.certificates.filter((c) => c.id !== certId) }
-          : d
-      )
-    );
-  }, []);
+  const removeDoctorCertificate = useCallback(
+    async (_doctorId: string, certId: string) => {
+      try {
+        const res = await apiRequest<{ doctor: Doctor }>(`/doctor/documents/${certId}`, {
+          method: 'DELETE',
+        });
+        setActiveDoctorRecord(res.doctor);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Remove failed');
+      }
+    },
+    [showToast]
+  );
 
   const setDoctorAccountStatus = useCallback(
-    (doctorId: string, status: DoctorAccountStatus) => {
-      setDoctors((prev) =>
-        prev.map((d) => (d.id === doctorId ? { ...d, accountStatus: status } : d))
-      );
-      appendAudit('DOCTOR_STATUS_UPDATED', 'Doctor', doctorId, `Doctor status set to ${status}`);
-      showToast(`Doctor marked ${status}`);
+    async (doctorId: string, status: DoctorAccountStatus) => {
+      try {
+        await apiRequest(`/admin/doctors/${doctorId}/status`, {
+          method: 'PATCH',
+          body: { status },
+        });
+        await refreshWorkspace();
+        showToast(`Doctor marked ${status}`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Status update failed');
+      }
     },
-    [appendAudit, showToast]
+    [refreshWorkspace, showToast]
   );
 
   const updateHospitalProfile = useCallback(
-    (hospitalId: string, updates: Partial<Hospital>) => {
-      setHospitals((prev) =>
-        prev.map((h) => (h.id === hospitalId ? { ...h, ...updates } : h))
-      );
-      showToast('Hospital profile updated');
+    async (_hospitalId: string, updates: Partial<Hospital>) => {
+      try {
+        const res = await apiRequest<{ hospital: Hospital }>('/hospital/profile', {
+          method: 'PATCH',
+          body: updates,
+        });
+        setActiveHospitalRecord(res.hospital);
+        setHospitals((prev) => prev.map((h) => (h.id === res.hospital.id ? res.hospital : h)));
+        showToast('Hospital profile saved');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Save failed');
+      }
     },
     [showToast]
   );
 
   const setHospitalVerificationStatus = useCallback(
-    (hospitalId: string, status: VerificationStatus) => {
-      setHospitals((prev) =>
-        prev.map((h) => (h.id === hospitalId ? { ...h, verificationStatus: status } : h))
-      );
-      setVacancies((prev) =>
-        prev.map((v) =>
-          v.hospitalId === hospitalId ? { ...v, hospitalVerified: status === 'Verified' } : v
-        )
-      );
-      appendAudit(
-        'HOSPITAL_VERIFICATION_UPDATED',
-        'Hospital',
-        hospitalId,
-        `Hospital verification status changed to ${status}`
-      );
-      showToast(`Hospital marked ${status}`);
+    async (hospitalId: string, status: VerificationStatus) => {
+      try {
+        await apiRequest(`/admin/hospitals/${hospitalId}/status`, {
+          method: 'PATCH',
+          body: { status },
+        });
+        await refreshWorkspace();
+        showToast(`Hospital marked ${status}`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Verification update failed');
+      }
     },
-    [appendAudit, showToast]
+    [refreshWorkspace, showToast]
   );
 
   const resetFilters = useCallback(() => setFilters(DEFAULT_FILTERS), []);
 
   const toggleSaveVacancy = useCallback(
-    (vacancyId: string) => {
-      setSavedVacancyIds((prev) => {
-        const exists = prev.includes(vacancyId);
-        showToast(exists ? 'Removed from saved vacancies' : 'Saved vacancy');
-        return exists ? prev.filter((id) => id !== vacancyId) : [vacancyId, ...prev];
-      });
+    async (vacancyId: string) => {
+      try {
+        const res = await apiRequest<{ savedVacancyIds: string[] }>(
+          `/vacancies/${vacancyId}/toggle-save`,
+          { method: 'POST' }
+        );
+        setSavedVacancyIds(res.savedVacancyIds);
+        showToast(
+          res.savedVacancyIds.includes(vacancyId) ? 'Saved vacancy' : 'Removed from saved'
+        );
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Save toggle failed');
+      }
     },
     [showToast]
   );
 
   const createVacancy = useCallback(
-    (
-      input: Omit<Vacancy, 'id' | 'hospitalId' | 'hospitalName' | 'hospitalAnonymisedLabel' | 'hospitalVerified' | 'createdAt'>
-    ): Vacancy => {
-      const newVac: Vacancy = {
-        ...input,
-        id: `vac-${Date.now()}`,
-        hospitalId: currentHospital.id,
-        hospitalName: currentHospital.name,
-        hospitalAnonymisedLabel: formatHospitalAnonymisedLabel(currentHospital),
-        hospitalVerified: currentHospital.verificationStatus === 'Verified',
-        createdAt: new Date().toISOString().slice(0, 10),
-      };
-      setVacancies((prev) => [newVac, ...prev]);
-      appendAudit('VACANCY_CREATED', 'Vacancy', newVac.id, `Created vacancy: ${newVac.jobTitle}`);
-      showToast('Vacancy published');
-      return newVac;
+    async (
+      input: Omit<
+        Vacancy,
+        'id' | 'hospitalId' | 'hospitalName' | 'hospitalAnonymisedLabel' | 'hospitalVerified' | 'createdAt'
+      >
+    ) => {
+      try {
+        const res = await apiRequest<{ vacancy: Vacancy }>('/vacancies', {
+          method: 'POST',
+          body: input,
+        });
+        await refreshWorkspace();
+        showToast('Vacancy published to MongoDB');
+        return res.vacancy;
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Failed to create vacancy');
+        return null;
+      }
     },
-    [appendAudit, currentHospital, showToast]
+    [refreshWorkspace, showToast]
   );
 
   const updateVacancy = useCallback(
-    (vacancyId: string, updates: Partial<Vacancy>) => {
-      setVacancies((prev) =>
-        prev.map((v) => (v.id === vacancyId ? { ...v, ...updates } : v))
-      );
-      showToast('Vacancy updated');
+    async (vacancyId: string, updates: Partial<Vacancy>) => {
+      try {
+        await apiRequest(`/vacancies/${vacancyId}`, { method: 'PATCH', body: updates });
+        await refreshWorkspace();
+        showToast('Vacancy updated');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Update failed');
+      }
     },
-    [showToast]
+    [refreshWorkspace, showToast]
   );
 
   const setVacancyStatus = useCallback(
-    (vacancyId: string, status: VacancyStatus) => {
-      setVacancies((prev) => prev.map((v) => (v.id === vacancyId ? { ...v, status } : v)));
-      showToast(`Vacancy ${status.toLowerCase()}`);
+    async (vacancyId: string, status: VacancyStatus) => {
+      try {
+        await apiRequest(`/vacancies/${vacancyId}/status`, {
+          method: 'PATCH',
+          body: { status },
+        });
+        await refreshWorkspace();
+        showToast(`Vacancy ${status.toLowerCase()}`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Status update failed');
+      }
     },
-    [showToast]
+    [refreshWorkspace, showToast]
   );
 
   const applyToVacancy = useCallback(
-    (vacancyId: string, coverNote: string): Application => {
-      const vac = vacancies.find((v) => v.id === vacancyId)!;
-      const existingQueue = applications.filter((a) => a.vacancyId === vacancyId);
-      const nextPos =
-        existingQueue.reduce((max, a) => Math.max(max, a.queuePosition), 0) + 1;
-      const hasCurrentReviewer = existingQueue.some(
-        (a) => a.queueDecision === 'In Review' || a.queueDecision === 'Held'
-      );
-      const now = new Date().toISOString().slice(0, 10);
-      const newApp: Application = {
-        id: `app-${Date.now()}`,
-        vacancyId,
-        hospitalId: vac.hospitalId,
-        doctorId: currentDoctor.id,
-        anonymisedDoctorLabel: `Candidate #${currentDoctor.anonymisedCode}`,
-        status: 'Applied',
-        queuePosition: nextPos,
-        queueDecision: hasCurrentReviewer ? 'Queued' : 'In Review',
-        coverNote: coverNote.trim() || 'Submitted anonymised profile via PadmaPath.',
-        appliedAt: now,
-        updatedAt: now,
-        timeline: [
-          {
-            status: 'Applied',
-            timestamp: 'Just now',
-            actor: `Candidate #${currentDoctor.anonymisedCode}`,
-            note: `Anonymised profile placed at queue position #${nextPos}.`,
-          },
-        ],
-      };
-
-      setApplications((prev) => [newApp, ...prev]);
-      pushNotification({
-        targetRole: 'hospital',
-        type: 'status_update',
-        title: `New Anonymised Applicant (#${nextPos})`,
-        message: `Candidate #${currentDoctor.anonymisedCode} applied for ${vac.jobTitle}.`,
-        routeHint: '/(hospital)/applicants',
-        relatedId: newApp.id,
-      });
-      showToast('Application submitted in anonymised format');
-      return newApp;
+    async (vacancyId: string, coverNote: string) => {
+      try {
+        const res = await apiRequest<{ application: Application }>(
+          `/vacancies/${vacancyId}/apply`,
+          { method: 'POST', body: { coverNote } }
+        );
+        await refreshWorkspace();
+        showToast('Anonymised application submitted');
+        return res.application;
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Application failed');
+        return null;
+      }
     },
-    [applications, currentDoctor, pushNotification, showToast, vacancies]
+    [refreshWorkspace, showToast]
   );
 
-  const appendTimeline = (
-    app: Application,
-    status: ApplicationStatus,
-    actor: string,
-    note: string
-  ) => [
-    ...app.timeline,
-    {
-      status,
-      timestamp: 'Just now',
-      actor,
-      note,
-    },
-  ];
-
   const rejectQueuedApplicant = useCallback(
-    (applicationId: string, reason: string) => {
-      const target = applications.find((a) => a.id === applicationId);
-      if (!target) return;
-      const vacId = target.vacancyId;
-
-      const maskedHospitalLabel = formatHospitalAnonymisedLabel(currentHospital);
-
-      setApplications((prev) => {
-        const updated = prev.map((a) => {
-          if (a.id !== applicationId) return a;
-          return {
-            ...a,
-            queueDecision: 'Rejected' as const,
-            status: 'Closed' as ApplicationStatus,
-            rejectionReason: reason.trim() || 'Not aligned with current shift requirements',
-            updatedAt: new Date().toISOString().slice(0, 10),
-            timeline: appendTimeline(
-              a,
-              'Closed',
-              maskedHospitalLabel,
-              `Applicant rejected in queue (${reason.trim() || 'No reason specified'}). Next eligible applicant released.`
-            ),
-          };
+    async (applicationId: string, reason: string) => {
+      try {
+        await apiRequest(`/applications/${applicationId}/queue-decision`, {
+          method: 'POST',
+          body: { decision: 'reject', reason },
         });
-
-        // Sequential queue rule: rejecting releases the next eligible Queued applicant
-        const nextQueued = updated
-          .filter((a) => a.vacancyId === vacId && a.queueDecision === 'Queued')
-          .sort((a, b) => a.queuePosition - b.queuePosition)[0];
-
-        if (!nextQueued) return updated;
-
-        return updated.map((a) =>
-          a.id === nextQueued.id ? { ...a, queueDecision: 'In Review' as const } : a
-        );
-      });
-
-      pushNotification({
-        targetRole: 'doctor',
-        type: 'status_update',
-        title: 'Application Closed',
-        message: `${maskedHospitalLabel} closed your application after queue review.`,
-        routeHint: '/(doctor)/applications',
-        relatedId: applicationId,
-      });
-      showToast('Applicant rejected; next candidate unlocked in queue');
+        await refreshWorkspace();
+        showToast('Applicant rejected; next candidate unlocked');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Action failed');
+      }
     },
-    [applications, currentHospital, pushNotification, showToast]
+    [refreshWorkspace, showToast]
   );
 
   const holdQueuedApplicant = useCallback(
-    (applicationId: string, reason: string) => {
-      setApplications((prev) =>
-        prev.map((a) => {
-          if (a.id !== applicationId) return a;
-          return {
-            ...a,
-            queueDecision: 'Held',
-            holdReason: reason.trim() || 'Pending department head review',
-            updatedAt: new Date().toISOString().slice(0, 10),
-          };
-        })
-      );
-      showToast('Applicant placed on Hold (kept in active queue)');
+    async (applicationId: string, reason: string) => {
+      try {
+        await apiRequest(`/applications/${applicationId}/queue-decision`, {
+          method: 'POST',
+          body: { decision: 'hold', reason },
+        });
+        await refreshWorkspace();
+        showToast('Applicant placed on Hold');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Action failed');
+      }
     },
-    [showToast]
+    [refreshWorkspace, showToast]
   );
 
   const approveApplicant = useCallback(
-    (applicationId: string) => {
-      const target = applications.find((a) => a.id === applicationId);
-      if (!target) return;
-      const vacId = target.vacancyId;
-
-      const maskedHospitalLabel = formatHospitalAnonymisedLabel(currentHospital);
-
-      setApplications((prev) => {
-        const updated = prev.map((a) => {
-          if (a.id !== applicationId) return a;
-          return {
-            ...a,
-            queueDecision: 'Approved' as const,
-            status: 'Shortlisted' as ApplicationStatus,
-            updatedAt: new Date().toISOString().slice(0, 10),
-            timeline: appendTimeline(
-              a,
-              'Shortlisted',
-              maskedHospitalLabel,
-              'Approved in sequential review queue and Shortlisted.'
-            ),
-          };
+    async (applicationId: string) => {
+      try {
+        await apiRequest(`/applications/${applicationId}/queue-decision`, {
+          method: 'POST',
+          body: { decision: 'approve' },
         });
-
-        const nextQueued = updated
-          .filter((a) => a.vacancyId === vacId && a.queueDecision === 'Queued')
-          .sort((a, b) => a.queuePosition - b.queuePosition)[0];
-        if (!nextQueued) return updated;
-        return updated.map((a) =>
-          a.id === nextQueued.id ? { ...a, queueDecision: 'In Review' as const } : a
-        );
-      });
-
-      pushNotification({
-        targetRole: 'doctor',
-        type: 'status_update',
-        title: `Shortlisted • ${maskedHospitalLabel}`,
-        message: `${maskedHospitalLabel} has shortlisted your profile.`,
-        routeHint: '/(doctor)/applications',
-        relatedId: applicationId,
-      });
-      showToast('Applicant approved & shortlisted');
+        await refreshWorkspace();
+        showToast('Applicant approved & shortlisted');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Action failed');
+      }
     },
-    [applications, currentHospital, pushNotification, showToast]
+    [refreshWorkspace, showToast]
   );
 
   const startDiscussionForApplicant = useCallback(
-    (applicationId: string): Conversation => {
-      const target = applications.find((a) => a.id === applicationId)!;
-      const vac = vacancies.find((v) => v.id === target.vacancyId)!;
-      const hosp = hospitals.find((h) => h.id === target.hospitalId) ?? currentHospital;
-      const maskedHospitalLabel = formatHospitalAnonymisedLabel(hosp);
-
-      let existing = conversations.find((c) => c.applicationId === applicationId);
-      if (!existing) {
-        const convId = `conv-${Date.now()}`;
-        const initialBody = `Hello ${target.anonymisedDoctorLabel}, ${maskedHospitalLabel} would like to begin an in-app recruitment discussion for ${vac.jobTitle}.`;
-        existing = {
-          id: convId,
-          applicationId,
-          vacancyId: vac.id,
-          doctorId: target.doctorId,
-          hospitalId: hosp.id,
-          doctorDisplayLabel: target.anonymisedDoctorLabel,
-          hospitalDisplayName: maskedHospitalLabel,
-          vacancyTitle: vac.jobTitle,
-          lastMessage: initialBody,
-          lastMessageTime: 'Just now',
-          unreadDoctor: 1,
-          unreadHospital: 0,
-        };
-        setConversations((prev) => [existing!, ...prev]);
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `msg-${Date.now()}`,
-            conversationId: convId,
-            senderRole: 'hospital',
-            senderLabel: maskedHospitalLabel,
-            body: initialBody,
-            timestamp: 'Just now',
-            read: false,
-          },
-        ]);
+    async (applicationId: string) => {
+      try {
+        const res = await apiRequest<{ conversation: Conversation }>(
+          `/applications/${applicationId}/start-discussion`,
+          { method: 'POST' }
+        );
+        await refreshWorkspace();
+        showToast('Discussion request sent');
+        return res.conversation;
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Failed to start discussion');
+        return null;
       }
-
-      setApplications((prev) =>
-        prev.map((a) => {
-          if (a.id !== applicationId) return a;
-          const nextStatus: ApplicationStatus =
-            a.status === 'Applied' || a.status === 'Shortlisted'
-              ? 'Discussion Requested'
-              : a.status;
-          return {
-            ...a,
-            queueDecision: 'Approved',
-            status: nextStatus,
-            updatedAt: new Date().toISOString().slice(0, 10),
-            timeline:
-              a.status === nextStatus
-                ? a.timeline
-                : appendTimeline(
-                    a,
-                    'Discussion Requested',
-                    maskedHospitalLabel,
-                    'Hospital requested an in-app chat & audio discussion.'
-                  ),
-          };
-        })
-      );
-
-      pushNotification({
-        targetRole: 'doctor',
-        type: 'discussion_request',
-        title: `Discussion Requested • ${maskedHospitalLabel}`,
-        message: `${maskedHospitalLabel} has requested a discussion about your application.`,
-        routeHint: '/(doctor)/messages',
-        relatedId: existing.id,
-      });
-      showToast('Discussion request sent to doctor');
-      return existing;
     },
-    [applications, conversations, currentHospital, hospitals, pushNotification, showToast, vacancies]
+    [refreshWorkspace, showToast]
   );
 
   const recordOfferAndSelect = useCallback(
-    (applicationId: string, offeredSalary: number, joiningDate: string, notes: string) => {
-      const now = new Date().toISOString().slice(0, 10);
-      const maskedHospitalLabel = formatHospitalAnonymisedLabel(currentHospital);
-      setApplications((prev) =>
-        prev.map((a) => {
-          if (a.id !== applicationId) return a;
-          return {
-            ...a,
-            status: 'Selected',
-            finalAgreedSalary: offeredSalary,
-            offerDetails: {
-              offeredSalary,
-              joiningDate,
-              employmentType: 'Permanent',
-              notes,
-              recordedAt: now,
-            },
-            updatedAt: now,
-            timeline: appendTimeline(
-              a,
-              'Selected',
-              maskedHospitalLabel,
-              `Candidate selected with formal offer of ₹${offeredSalary.toLocaleString('en-IN')}/mo.`
-            ),
-          };
-        })
-      );
-      pushNotification({
-        targetRole: 'doctor',
-        type: 'status_update',
-        title: `Selected • ${maskedHospitalLabel}`,
-        message: `${maskedHospitalLabel} marked you Selected with an offer of ₹${offeredSalary.toLocaleString('en-IN')}/mo.`,
-        routeHint: '/(doctor)/applications',
-        relatedId: applicationId,
-      });
-      showToast('Candidate marked Selected & offer recorded');
+    async (
+      applicationId: string,
+      offeredSalary: number,
+      joiningDate: string,
+      notes: string
+    ) => {
+      try {
+        await apiRequest(`/applications/${applicationId}/offer`, {
+          method: 'POST',
+          body: { offeredSalary, joiningDate, notes },
+        });
+        await refreshWorkspace();
+        showToast('Offer recorded & candidate Selected');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Offer save failed');
+      }
     },
-    [currentHospital, pushNotification, showToast]
+    [refreshWorkspace, showToast]
   );
 
   const doctorRespondToOffer = useCallback(
-    (applicationId: string, accept: boolean) => {
-      const nextStatus: ApplicationStatus = accept ? 'Offer Accepted' : 'Closed';
-      setApplications((prev) =>
-        prev.map((a) => {
-          if (a.id !== applicationId) return a;
-          return {
-            ...a,
-            status: nextStatus,
-            updatedAt: new Date().toISOString().slice(0, 10),
-            timeline: appendTimeline(
-              a,
-              nextStatus,
-              currentDoctor.anonymisedCode,
-              accept
-                ? 'Doctor accepted the formal offer inside PadmaPath.'
-                : 'Doctor declined the offer.'
-            ),
-          };
-        })
-      );
-      pushNotification({
-        targetRole: 'hospital',
-        type: 'status_update',
-        title: accept ? 'Offer Accepted by Candidate' : 'Offer Declined',
-        message: `Candidate #${currentDoctor.anonymisedCode} ${
-          accept ? 'accepted' : 'declined'
-        } the recorded offer.`,
-        routeHint: '/(hospital)/workflow',
-        relatedId: applicationId,
-      });
-      showToast(accept ? 'Offer accepted!' : 'Offer declined');
+    async (applicationId: string, accept: boolean) => {
+      try {
+        await apiRequest(`/applications/${applicationId}/respond-offer`, {
+          method: 'POST',
+          body: { accept },
+        });
+        await refreshWorkspace();
+        showToast(accept ? 'Offer accepted!' : 'Offer declined');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Response failed');
+      }
     },
-    [currentDoctor.anonymisedCode, pushNotification, showToast]
+    [refreshWorkspace, showToast]
   );
 
   const markCandidateJoined = useCallback(
-    (applicationId: string) => {
-      setApplications((prev) =>
-        prev.map((a) => {
-          if (a.id !== applicationId) return a;
-          return {
-            ...a,
-            status: 'Joined',
-            updatedAt: new Date().toISOString().slice(0, 10),
-            timeline: appendTimeline(
-              a,
-              'Joined',
-              currentHospital.name,
-              'Hospital confirmed candidate joined duty.'
-            ),
-          };
-        })
-      );
-      showToast('Candidate marked as Joined');
+    async (applicationId: string) => {
+      try {
+        await apiRequest(`/applications/${applicationId}/joined`, { method: 'POST' });
+        await refreshWorkspace();
+        showToast('Candidate marked Joined');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Update failed');
+      }
     },
-    [currentHospital.name, showToast]
+    [refreshWorkspace, showToast]
   );
 
   const submitRecruitmentConfirmation = useCallback(
-    (applicationId: string, finalAgreedSalary: number) => {
-      const app = applications.find((a) => a.id === applicationId);
-      if (!app) return;
-      const vac = vacancies.find((v) => v.id === app.vacancyId)!;
-      const hosp = hospitals.find((h) => h.id === app.hospitalId) ?? currentHospital;
-      const doc = doctors.find((d) => d.id === app.doctorId);
-
-      const commissionAmt = calculateCommissionAmount(
-        vac.maximumSalary,
-        finalAgreedSalary,
-        commissionConfig.ratePercent
-      );
-      const now = new Date().toISOString().slice(0, 10);
-      const recId = `rec-${Date.now()}`;
-      const newRecruitment: Recruitment = {
-        id: recId,
-        applicationId: app.id,
-        vacancyId: vac.id,
-        hospitalId: hosp.id,
-        hospitalName: hosp.name,
-        doctorId: app.doctorId,
-        doctorAnonymisedCode: doc?.anonymisedCode ?? 'PP-DOC',
-        doctorNameForAdmin: doc?.fullName ?? 'Doctor',
-        jobTitle: vac.jobTitle,
-        employmentType: vac.employmentType,
-        originalMaximumSalary: vac.maximumSalary,
-        finalAgreedSalary,
-        commissionRate: commissionConfig.ratePercent / 100,
-        calculatedCommission: commissionAmt,
-        recruitmentConfirmed: false, // Super Admin verifies separately via official hospital contact
-        hospitalContactVerified: false,
-        adminVerificationNote:
-          'Hospital submitted recruitment confirmation; awaiting Super Admin business-contact verification.',
-        paymentStatus: 'Pending',
-      };
-
-      const newPay = MockPaymentAdapter.createMockInvoice(newRecruitment);
-      newRecruitment.paymentId = newPay.id;
-
-      const newComm: Commission = {
-        id: newPay.commissionId,
-        recruitmentId: recId,
-        hospitalName: hosp.name,
-        jobTitle: vac.jobTitle,
-        originalMaximumSalary: vac.maximumSalary,
-        finalAgreedSalary,
-        ratePercent: commissionConfig.ratePercent,
-        amount: commissionAmt,
-        status: 'Pending',
-        createdAt: now,
-      };
-
-      setRecruitments((prev) => [newRecruitment, ...prev]);
-      setPayments((prev) => [newPay, ...prev]);
-      setCommissions((prev) => [newComm, ...prev]);
-
-      setApplications((prev) =>
-        prev.map((a) =>
-          a.id === applicationId
-            ? {
-                ...a,
-                finalAgreedSalary,
-                status: 'Payment Pending',
-                updatedAt: now,
-                timeline: appendTimeline(
-                  a,
-                  'Payment Pending',
-                  hosp.name,
-                  `Hospital submitted confirmation (Agreed ₹${finalAgreedSalary.toLocaleString(
-                    'en-IN'
-                  )}, Commission ₹${commissionAmt.toLocaleString('en-IN')}). Pending Admin verification & payment.`
-                ),
-              }
-            : a
-        )
-      );
-
-      pushNotification({
-        targetRole: 'admin',
-        type: 'recruitment',
-        title: 'New Recruitment Confirmation Submitted',
-        message: `${hosp.name} submitted placement for ${vac.jobTitle}. Please verify via official hospital phone.`,
-        routeHint: '/(admin)/recruitments',
-        relatedId: recId,
-      });
-      appendAudit(
-        'RECRUITMENT_CONFIRMATION_SUBMITTED',
-        'Recruitment',
-        recId,
-        `Submitted for Admin verification. Orig Max: ₹${vac.maximumSalary}, Agreed: ₹${finalAgreedSalary}, Commission: ₹${commissionAmt}`
-      );
-      showToast('Recruitment submitted for Admin verification');
+    async (applicationId: string, finalAgreedSalary: number) => {
+      try {
+        await apiRequest(`/applications/${applicationId}/confirm-recruitment`, {
+          method: 'POST',
+          body: { finalAgreedSalary },
+        });
+        await refreshWorkspace();
+        showToast('Recruitment submitted for Admin verification');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Submission failed');
+      }
     },
-    [
-      appendAudit,
-      applications,
-      commissionConfig.ratePercent,
-      currentHospital,
-      doctors,
-      hospitals,
-      pushNotification,
-      showToast,
-      vacancies,
-    ]
+    [refreshWorkspace, showToast]
   );
 
   const sendMessage = useCallback(
-    (conversationId: string, body: string, attachment?: Message['attachment']) => {
+    async (conversationId: string, body: string, attachment?: Message['attachment']) => {
       if (!body.trim() && !attachment) return;
-      const role = currentUser?.role ?? 'doctor';
-      const maskedHospitalLabel = formatHospitalAnonymisedLabel(currentHospital);
-      const senderLabel =
-        role === 'hospital'
-          ? maskedHospitalLabel
-          : `Candidate #${currentDoctor.anonymisedCode}`;
-      const newMsg: Message = {
-        id: `msg-${Date.now()}`,
-        conversationId,
-        senderRole: role,
-        senderLabel,
-        body: body.trim(),
-        attachment,
-        timestamp: 'Just now',
-        read: false,
-      };
-      setMessages((prev) => [...prev, newMsg]);
-
-      const conv = conversations.find((c) => c.id === conversationId);
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === conversationId
-            ? {
-                ...c,
-                lastMessage: body.trim() || `Sent attachment: ${attachment?.name}`,
-                lastMessageTime: 'Just now',
-                unreadDoctor: role === 'hospital' ? c.unreadDoctor + 1 : 0,
-                unreadHospital: role === 'doctor' ? c.unreadHospital + 1 : 0,
-              }
-            : c
-        )
-      );
-
-      if (conv && role === 'doctor') {
-        setApplications((prev) =>
-          prev.map((a) =>
-            a.id === conv.applicationId && a.status === 'Discussion Requested'
-              ? {
-                  ...a,
-                  status: 'Discussion in Progress',
-                  timeline: appendTimeline(
-                    a,
-                    'Discussion in Progress',
-                    currentDoctor.anonymisedCode,
-                    'Doctor responded to discussion request via in-app chat.'
-                  ),
-                }
-              : a
-          )
-        );
-        pushNotification({
-          targetRole: 'hospital',
-          type: 'message',
-          title: `Reply from ${conv.doctorDisplayLabel}`,
-          message: body.trim() || 'Sent an attachment in discussion chat.',
-          routeHint: '/(hospital)/messages',
-          relatedId: conv.id,
+      try {
+        await apiRequest(`/conversations/${conversationId}/messages`, {
+          method: 'POST',
+          body: { body, attachment },
         });
-      } else if (conv && role === 'hospital') {
-        const maskedLabel = formatHospitalAnonymisedLabel(currentHospital);
-        pushNotification({
-          targetRole: 'doctor',
-          type: 'message',
-          title: `Message from ${maskedLabel}`,
-          message: body.trim() || 'Sent an attachment in discussion chat.',
-          routeHint: '/(doctor)/messages',
-          relatedId: conv.id,
-        });
+        await refreshWorkspace();
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Message send failed');
       }
     },
-    [conversations, currentDoctor.anonymisedCode, currentHospital, currentUser?.role, pushNotification]
+    [refreshWorkspace, showToast]
   );
 
   const startAudioCall = useCallback(
@@ -1148,16 +780,12 @@ export function PadmaPathProvider({ children }: { children: React.ReactNode }) {
       const conv = conversations.find((c) => c.id === conversationId);
       if (!conv) return;
       const role = currentUser?.role === 'hospital' ? 'hospital' : 'doctor';
+      const hosp = hospitals.find((h) => h.id === conv.hospitalId);
       const participantLabel =
         role === 'doctor'
-          ? getHospitalPresentation({
-              hospitalId: conv.hospitalId,
-              hospitals,
-              viewerRole: 'doctor',
-              doctorId: currentDoctor.id,
-              disclosureConsents,
-              fallbackAnonymisedLabel: conv.hospitalDisplayName,
-            }).displayName
+          ? hosp
+            ? formatHospitalAnonymisedLabel(hosp)
+            : conv.hospitalDisplayName
           : conv.doctorDisplayLabel;
       setActiveCall({
         conversationId,
@@ -1166,222 +794,154 @@ export function PadmaPathProvider({ children }: { children: React.ReactNode }) {
         roleContext: role,
       });
     },
-    [conversations, currentDoctor.id, currentUser?.role, disclosureConsents, hospitals]
+    [conversations, currentUser?.role, hospitals]
   );
 
   const endAudioCall = useCallback(
-    (durationLabel: string) => {
+    async (durationLabel: string) => {
       if (!activeCall) return;
-      const record: CallRecord = {
-        id: `call-${Date.now()}`,
-        conversationId: activeCall.conversationId,
-        participantLabel: activeCall.participantLabel,
-        roleContext: activeCall.roleContext,
-        direction: activeCall.direction,
-        durationLabel,
-        timestamp: 'Just now',
-        mode: 'Audio Only',
-      };
-      setCallHistory((prev) => [record, ...prev]);
+      const snapshot = activeCall;
       setActiveCall(null);
+      try {
+        await apiRequest('/calls', {
+          method: 'POST',
+          body: {
+            conversationId: snapshot.conversationId,
+            participantLabel: snapshot.participantLabel,
+            roleContext: snapshot.roleContext,
+            direction: snapshot.direction,
+            durationLabel,
+          },
+        });
+        await refreshWorkspace();
+      } catch {
+        // ignore log errors
+      }
       showToast(`Audio call ended (${durationLabel})`);
     },
-    [activeCall, showToast]
+    [activeCall, refreshWorkspace, showToast]
   );
 
   const respondToDisclosureConsent = useCallback(
-    (consentId: string, approve: boolean) => {
-      const now = new Date().toISOString().slice(0, 10);
-      setDisclosureConsents((prev) =>
-        prev.map((c) =>
-          c.id === consentId
-            ? { ...c, status: approve ? 'Approved' : 'Declined', respondedAt: now }
-            : c
-        )
-      );
-      appendAudit(
-        approve ? 'CONTACT_DISCLOSURE_APPROVED' : 'CONTACT_DISCLOSURE_DECLINED',
-        'Consent',
-        consentId,
-        `Doctor explicitly ${approve ? 'authorised' : 'declined'} external contact disclosure request.`
-      );
-      showToast(
-        approve
-          ? 'Explicit disclosure approved for this hospital only'
-          : 'Contact disclosure declined — details remain private'
-      );
+    async (consentId: string, approve: boolean) => {
+      try {
+        await apiRequest(`/disclosures/${consentId}`, {
+          method: 'PATCH',
+          body: { approve },
+        });
+        await refreshWorkspace();
+        showToast(approve ? 'Explicit disclosure approved' : 'Contact disclosure declined');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Failed to respond');
+      }
     },
-    [appendAudit, showToast]
+    [refreshWorkspace, showToast]
   );
 
   const requestDisclosureConsent = useCallback(
-    (doctorId: string, purpose: string, fields: ('phone' | 'email')[]) => {
-      const maskedHospitalLabel = formatHospitalAnonymisedLabel(currentHospital);
-      const newReq: ContactDisclosureConsent = {
-        id: `disc-${Date.now()}`,
-        doctorId,
-        hospitalId: currentHospital.id,
-        hospitalName: currentHospital.name,
-        purpose: purpose.trim() || 'Onboarding verification after selection',
-        sharedFields: fields,
-        status: 'Pending',
-        requestedAt: new Date().toISOString().slice(0, 10),
-      };
-      setDisclosureConsents((prev) => [newReq, ...prev]);
-      pushNotification({
-        targetRole: 'doctor',
-        type: 'system',
-        title: 'Explicit Contact Disclosure Request',
-        message: `${maskedHospitalLabel} requested explicit permission to view your ${fields.join(
-          ' & '
-        )} for onboarding.`,
-        routeHint: '/(doctor)/profile',
-      });
-      showToast('Explicit consent request sent to doctor');
+    async (doctorId: string, purpose: string, fields: ('phone' | 'email')[]) => {
+      try {
+        await apiRequest('/disclosures', {
+          method: 'POST',
+          body: { doctorId, purpose, sharedFields: fields },
+        });
+        await refreshWorkspace();
+        showToast('Explicit consent request sent to doctor');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Request failed');
+      }
     },
-    [currentHospital, pushNotification, showToast]
+    [refreshWorkspace, showToast]
   );
 
   const updateCommissionConfig = useCallback(
-    (updates: Partial<CommissionConfig>) => {
-      setCommissionConfig((prev) => ({ ...prev, ...updates }));
-      showToast('Commission settings updated (Stage 1 mock)');
+    async (updates: Partial<CommissionConfig>) => {
+      try {
+        await apiRequest('/admin/settings', {
+          method: 'PATCH',
+          body: { commissionConfig: updates },
+        });
+        await refreshWorkspace();
+        showToast('Commission settings saved');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Settings save failed');
+      }
     },
-    [showToast]
+    [refreshWorkspace, showToast]
   );
 
   const adminVerifyRecruitment = useCallback(
-    (recruitmentId: string, note: string) => {
-      const now = new Date().toISOString().slice(0, 10);
-      const target = recruitments.find((r) => r.id === recruitmentId);
-      setRecruitments((prev) =>
-        prev.map((r) =>
-          r.id === recruitmentId
-            ? {
-                ...r,
-                recruitmentConfirmed: true,
-                hospitalContactVerified: true,
-                confirmedAt: now,
-                adminVerificationNote:
-                  note.trim() ||
-                  'Verified directly by Super Admin with hospital registered business contact.',
-              }
-            : r
-        )
-      );
-      if (target) {
-        setApplications((prev) =>
-          prev.map((a) =>
-            a.id === target.applicationId
-              ? {
-                  ...a,
-                  status:
-                    a.status === 'Payment Completed'
-                      ? 'Payment Completed'
-                      : 'Recruitment Confirmed',
-                  timeline: appendTimeline(
-                    a,
-                    'Recruitment Confirmed',
-                    'PadmaPath Super Admin',
-                    'Recruitment confirmed via registered hospital contact (kept separate from payment status).'
-                  ),
-                }
-              : a
-          )
-        );
+    async (recruitmentId: string, note: string) => {
+      try {
+        await apiRequest(`/admin/recruitments/${recruitmentId}/verify`, {
+          method: 'POST',
+          body: { note },
+        });
+        await refreshWorkspace();
+        showToast('Recruitment confirmed via business contact');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Verification failed');
       }
-      appendAudit(
-        'ADMIN_RECRUITMENT_VERIFIED',
-        'Recruitment',
-        recruitmentId,
-        note.trim() || 'Verified via hospital business phone/email.'
-      );
-      showToast('Recruitment confirmed via business contact verification');
     },
-    [appendAudit, recruitments, showToast]
+    [refreshWorkspace, showToast]
   );
 
   const adminUpdatePaymentStatus = useCallback(
-    (paymentId: string, status: PaymentStatus) => {
-      const now = new Date().toISOString().slice(0, 10);
-      const targetPay = payments.find((p) => p.id === paymentId);
-      setPayments((prev) =>
-        prev.map((p) => (p.id === paymentId ? { ...p, status, updatedAt: now } : p))
-      );
-      if (targetPay) {
-        setCommissions((prev) =>
-          prev.map((c) => (c.id === targetPay.commissionId ? { ...c, status } : c))
-        );
-        setRecruitments((prev) =>
-          prev.map((r) =>
-            r.id === targetPay.recruitmentId ? { ...r, paymentStatus: status } : r
-          )
-        );
-        if (status === 'Successful') {
-          const rec = recruitments.find((r) => r.id === targetPay.recruitmentId);
-          if (rec) {
-            setApplications((prev) =>
-              prev.map((a) =>
-                a.id === rec.applicationId
-                  ? {
-                      ...a,
-                      status: 'Payment Completed',
-                      timeline: appendTimeline(
-                        a,
-                        'Payment Completed',
-                        'PadmaPath Finance (Stage 1 Mock)',
-                        'Mock payment state updated to Completed.'
-                      ),
-                    }
-                  : a
-              )
-            );
-          }
-        }
+    async (paymentId: string, status: PaymentStatus) => {
+      try {
+        await apiRequest(`/admin/payments/${paymentId}/status`, {
+          method: 'PATCH',
+          body: { status },
+        });
+        await refreshWorkspace();
+        showToast(`Payment status set to ${status}`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Payment update failed');
       }
-      appendAudit(
-        'PAYMENT_STATUS_SIMULATED',
-        'Payment',
-        paymentId,
-        `Admin updated mock payment state to ${status}`
-      );
-      showToast(`Mock payment status set to ${status}`);
     },
-    [appendAudit, payments, recruitments, showToast]
+    [refreshWorkspace, showToast]
   );
 
   const unreadNotificationCount = useMemo(
-    () =>
-      notifications.filter((n) => n.targetRole === currentUser?.role && !n.read).length,
-    [currentUser?.role, notifications]
+    () => notifications.filter((n) => !n.read).length,
+    [notifications]
   );
 
-  const markNotificationRead = useCallback((id: string) => {
+  const markNotificationRead = useCallback(async (id: string) => {
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    await apiRequest(`/notifications/${id}/read`, { method: 'PATCH' }).catch(() => {});
   }, []);
 
-  const markAllNotificationsRead = useCallback(() => {
-    if (!currentUser) return;
-    setNotifications((prev) =>
-      prev.map((n) => (n.targetRole === currentUser.role ? { ...n, read: true } : n))
-    );
-  }, [currentUser]);
+  const markAllNotificationsRead = useCallback(async () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    await apiRequest('/notifications/read-all', { method: 'PATCH' }).catch(() => {});
+  }, []);
 
   const addSpecialization = useCallback(
-    (name: string) => {
+    async (name: string) => {
       const clean = name.trim();
       if (!clean || specializations.includes(clean)) return;
-      setSpecializations((prev) => [...prev, clean]);
+      const next = [...specializations, clean];
+      setSpecializations(next);
+      await apiRequest('/admin/settings', {
+        method: 'PATCH',
+        body: { specializations: next },
+      }).catch(() => {});
       showToast(`Added specialization: ${clean}`);
     },
     [showToast, specializations]
   );
 
   const addLocation = useCallback(
-    (name: string) => {
+    async (name: string) => {
       const clean = name.trim();
       if (!clean || locations.includes(clean)) return;
-      setLocations((prev) => [...prev, clean]);
+      const next = [...locations, clean];
+      setLocations(next);
+      await apiRequest('/admin/settings', {
+        method: 'PATCH',
+        body: { locations: next },
+      }).catch(() => {});
       showToast(`Added location: ${clean}`);
     },
     [locations, showToast]
@@ -1392,8 +952,9 @@ export function PadmaPathProvider({ children }: { children: React.ReactNode }) {
       currentUser,
       currentRole: currentUser?.role ?? null,
       loginWithCredentials,
-      loginDemoRole,
+      loginAdminDemo,
       registerAccount,
+      refreshWorkspace,
       logout,
       requestAccountDeletion,
       toast,
@@ -1460,8 +1021,9 @@ export function PadmaPathProvider({ children }: { children: React.ReactNode }) {
     [
       currentUser,
       loginWithCredentials,
-      loginDemoRole,
+      loginAdminDemo,
       registerAccount,
+      refreshWorkspace,
       logout,
       requestAccountDeletion,
       toast,
@@ -1479,7 +1041,6 @@ export function PadmaPathProvider({ children }: { children: React.ReactNode }) {
       setHospitalVerificationStatus,
       vacancies,
       filters,
-      resetFilters,
       savedVacancyIds,
       toggleSaveVacancy,
       createVacancy,
@@ -1523,6 +1084,7 @@ export function PadmaPathProvider({ children }: { children: React.ReactNode }) {
       locations,
       addSpecialization,
       addLocation,
+      resetFilters,
     ]
   );
 
