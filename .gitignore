@@ -3,10 +3,12 @@
 # dependencies
 node_modules/
 node_modules_old/
+.icloud_trash/
 assets/images/healthcare_old/
 
 # Expo
 .expo/
+.expo_old/
 dist/
 web-build/
 expo-env.d.ts

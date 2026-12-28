@@ -5,6 +5,24 @@ function resolveApiBaseUrl(): string {
   if (envUrl && envUrl.trim()) {
     return envUrl.replace(/\/+$/, '');
   }
+
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    const { hostname, port } = window.location;
+    if (hostname === 'localhost' || hostname === '127.0.0.1') {
+      return 'http://localhost:4000/api';
+    }
+    const isPrivateLanHost =
+      /^192\.168\./.test(hostname) ||
+      /^10\./.test(hostname) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(hostname) ||
+      hostname.endsWith('.local');
+    if (isPrivateLanHost && port === '8081') {
+      return `http://${hostname}:4000/api`;
+    }
+    // On deployed domains (e.g. Vercel), route to same-origin /api serverless functions
+    return '/api';
+  }
+
   if (Platform.OS === 'android') {
     return 'http://10.0.2.2:4000/api';
   }
@@ -37,11 +55,18 @@ export async function apiRequest<T = unknown>(
     headers.Authorization = `Bearer ${authToken}`;
   }
 
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    method: options.method ?? 'GET',
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE_URL}${path}`, {
+      method: options.method ?? 'GET',
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    });
+  } catch {
+    throw new Error(
+      `Unable to reach the PadmaPath API (${API_BASE_URL}). Please ensure the backend server is running.`
+    );
+  }
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
