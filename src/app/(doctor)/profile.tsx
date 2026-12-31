@@ -1107,7 +1107,7 @@ export default function DoctorProfileScreen() {
                 label="Date of Birth"
                 value={dob}
                 onChangeText={setDob}
-                placeholder="DD-MM-YYYY (e.g. 05-09-1991)"
+                placeholder="DD-MM-YYYY (e.g. 01-01-1990)"
               />
               <InputField
                 label="Permanent Location (Required to View Vacancies)"
@@ -1219,7 +1219,7 @@ export default function DoctorProfileScreen() {
                 ))}
               </View>
               <InputField label="Selected / Custom Council Name" value={council} onChangeText={setCouncil} />
-              <InputField label="Registration Number" value={regNo} onChangeText={setRegNo} placeholder="e.g. 59761" />
+              <InputField label="Registration Number" value={regNo} onChangeText={setRegNo} placeholder="e.g. 12345" />
             </ScrollView>
             <Button title="Save Registration Info" onPress={saveRegModal} size="lg" fullWidth />
           </View>
@@ -1267,8 +1267,8 @@ export default function DoctorProfileScreen() {
               <InputField label="Total Years of Clinical Experience" value={yearsExp} onChangeText={setYearsExp} keyboardType="numeric" placeholder="e.g. 5" />
               <InputField label="Department / Specialization" value={spec} onChangeText={setSpec} placeholder="e.g. Critical Care / Cardiology" />
               <InputField label="Role / Designation" value={eRole} onChangeText={setERole} placeholder="e.g. Associate Consultant" />
-              <InputField label="Hospital / Institution" value={eOrg} onChangeText={setEOrg} placeholder="e.g. KIMS Valiyath" />
-              <InputField label="Location" value={eLocation} onChangeText={setELocation} placeholder="e.g. Karunagapally" />
+              <InputField label="Hospital / Institution" value={eOrg} onChangeText={setEOrg} placeholder="e.g. City Medical Center" />
+              <InputField label="Location" value={eLocation} onChangeText={setELocation} placeholder="e.g. District / City" />
               <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
                 <View style={{ flex: 1 }}>
                   <InputField label="Start (Month Year)" value={eStart} onChangeText={setEStart} placeholder="e.g. May 2025" />

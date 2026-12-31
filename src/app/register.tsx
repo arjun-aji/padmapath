@@ -390,7 +390,7 @@ export default function RegisterWithConsentScreen() {
                     label="Registration Number"
                     value={medicalRegistrationNumber}
                     onChangeText={setMedicalRegistrationNumber}
-                    placeholder="e.g. 59761"
+                    placeholder="e.g. 12345"
                     error={errors.medicalRegistrationNumber}
                     helperText="After signup, complete your Qualifications, Skills & Experience to unlock vacancies."
                   />
