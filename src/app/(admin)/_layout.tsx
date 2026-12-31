@@ -1,6 +1,6 @@
-import React from 'react';
-import { Platform } from 'react-native';
-import { Tabs } from 'expo-router';
+import React, { useEffect } from 'react';
+import { ActivityIndicator, Platform, View } from 'react-native';
+import { Tabs, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Building2,
@@ -15,9 +15,24 @@ import { useResponsive } from '@/hooks/useResponsive';
 import { PadmaColors } from '@/theme/tokens';
 
 export default function AdminTabsLayout() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { showDesktopSidebar } = useResponsive();
-  const { hospitals } = usePadmaPath();
+  const { hospitals, currentUser, currentRole, isAuthLoading } = usePadmaPath();
+
+  useEffect(() => {
+    if (!isAuthLoading && (!currentUser || currentRole !== 'admin')) {
+      router.replace('/login');
+    }
+  }, [currentRole, currentUser, isAuthLoading, router]);
+
+  if (isAuthLoading || !currentUser || currentRole !== 'admin') {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: PadmaColors.background }}>
+        <ActivityIndicator size="large" color={PadmaColors.primaryTeal} />
+      </View>
+    );
+  }
 
   const pendingHospitals = hospitals.filter((h) => h.verificationStatus === 'Pending').length;
   const tabBarBottom = Math.max(insets.bottom, Platform.OS === 'ios' ? 18 : 10);

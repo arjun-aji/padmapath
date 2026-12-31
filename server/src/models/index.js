@@ -28,6 +28,42 @@ const DocumentAssetSchema = new Schema(
   { _id: false }
 );
 
+const QualificationEntrySchema = new Schema(
+  {
+    id: String,
+    degree: String,
+    institution: String,
+    location: String,
+    year: String,
+    isHighest: Boolean,
+  },
+  { _id: false }
+);
+
+const EmploymentEntrySchema = new Schema(
+  {
+    id: String,
+    roleTitle: String,
+    organization: String,
+    location: String,
+    startDate: String,
+    endDate: String,
+    isCurrent: Boolean,
+  },
+  { _id: false }
+);
+
+const AcademicEntrySchema = new Schema(
+  {
+    id: String,
+    title: String,
+    subtitle: String,
+    yearOrPeriod: String,
+    description: String,
+  },
+  { _id: false }
+);
+
 const DoctorSchema = new Schema(
   {
     id: { type: String, required: true, unique: true },
@@ -36,13 +72,29 @@ const DoctorSchema = new Schema(
     fullName: { type: String, required: true },
     email: { type: String, required: true },
     phone: { type: String, default: '' },
-    medicalRegistrationNumber: { type: String, default: 'PENDING-REG' },
-    specialization: { type: String, default: 'General Medicine' },
-    qualifications: { type: [String], default: ['MBBS'] },
+    whatsappNumber: { type: String, default: '' },
+    gender: { type: String, default: '' },
+    dateOfBirth: { type: String, default: '' },
+    address: { type: String, default: '' },
+    permanentLocation: { type: String, default: '' },
+    careerStatus: { type: String, default: 'Exploring PadmaPath' },
+    medicalCouncil: { type: String, default: '' },
+    medicalRegistrationNumber: { type: String, default: '' },
+    specialization: { type: String, default: '' },
+    qualifications: { type: [String], default: [] },
+    qualificationEntries: { type: [QualificationEntrySchema], default: [] },
+    employmentHistory: { type: [EmploymentEntrySchema], default: [] },
+    skills: { type: [String], default: [] },
+    researchItems: { type: [AcademicEntrySchema], default: [] },
+    publications: { type: [AcademicEntrySchema], default: [] },
+    presentations: { type: [AcademicEntrySchema], default: [] },
+    achievements: { type: [AcademicEntrySchema], default: [] },
+    managementExperience: { type: [AcademicEntrySchema], default: [] },
+    teachingExperience: { type: [AcademicEntrySchema], default: [] },
     yearsOfExperience: { type: Number, default: 0 },
     currentLocation: { type: String, default: '' },
     preferredLocations: { type: [String], default: [] },
-    expectedSalary: { type: Number, default: 100000 },
+    expectedSalary: { type: Number, default: 0 },
     employmentPreference: { type: String, enum: ['Permanent', 'Locum', 'Both'], default: 'Both' },
     biography: { type: String, default: '' },
     cvDocument: { type: DocumentAssetSchema, default: null },

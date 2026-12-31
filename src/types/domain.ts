@@ -65,6 +65,33 @@ export interface ContactDisclosureConsent {
   respondedAt?: string;
 }
 
+export interface QualificationEntry {
+  id: string;
+  degree: string;
+  institution: string;
+  location?: string;
+  year: string;
+  isHighest?: boolean;
+}
+
+export interface EmploymentEntry {
+  id: string;
+  roleTitle: string;
+  organization: string;
+  location: string;
+  startDate: string;
+  endDate: string;
+  isCurrent?: boolean;
+}
+
+export interface AcademicEntry {
+  id: string;
+  title: string;
+  subtitle: string;
+  yearOrPeriod: string;
+  description?: string;
+}
+
 export interface Doctor {
   id: string;
   userId: string;
@@ -72,9 +99,25 @@ export interface Doctor {
   fullName: string;
   email: string; // Private by default — never auto-exposed to hospitals
   phone: string; // Private by default — never auto-exposed to hospitals
+  whatsappNumber?: string;
+  gender?: 'Male' | 'Female' | 'Other' | '';
+  dateOfBirth?: string;
+  address?: string;
+  permanentLocation?: string;
+  careerStatus?: string;
+  medicalCouncil?: string;
   medicalRegistrationNumber: string;
   specialization: string;
   qualifications: string[];
+  qualificationEntries?: QualificationEntry[];
+  employmentHistory?: EmploymentEntry[];
+  skills?: string[];
+  researchItems?: AcademicEntry[];
+  publications?: AcademicEntry[];
+  presentations?: AcademicEntry[];
+  achievements?: AcademicEntry[];
+  managementExperience?: AcademicEntry[];
+  teachingExperience?: AcademicEntry[];
   yearsOfExperience: number;
   currentLocation: string;
   preferredLocations: string[];

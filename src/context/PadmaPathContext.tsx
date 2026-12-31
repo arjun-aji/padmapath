@@ -1,8 +1,15 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 import { INITIAL_COMMISSION_CONFIG } from '@/mock-data/finance';
 import { LOCATION_LIST, SPECIALIZATION_LIST } from '@/mock-data/vacancies';
-import { apiRequest, setApiToken } from '@/services/api';
+import {
+  apiRequest,
+  getApiToken,
+  getStoredUser,
+  setApiToken,
+  setStoredUser,
+} from '@/services/api';
+import { getDoctorProfileGate } from '@/utils/formatters';
 import {
   Application,
   AuditLog,
@@ -47,6 +54,7 @@ export interface ActiveCallSession {
 }
 
 interface BootstrapResponse {
+  currentUser?: User | null;
   doctors: Doctor[];
   currentDoctor?: Doctor | null;
   hospitals: Hospital[];
@@ -72,6 +80,7 @@ interface BootstrapResponse {
 interface PadmaPathContextValue {
   currentUser: User | null;
   currentRole: UserRole | null;
+  isAuthLoading: boolean;
   loginWithCredentials: (
     email: string,
     password: string
@@ -81,12 +90,14 @@ interface PadmaPathContextValue {
     role: 'doctor' | 'hospital';
     fullName: string;
     email: string;
+    phone?: string;
     password: string;
     orgName?: string;
     hospitalType?: string;
     city?: string;
     stateVal?: string;
     specialization?: string;
+    medicalCouncil?: string;
     medicalRegistrationNumber?: string;
     referralCode?: string;
     consents: {
@@ -235,7 +246,8 @@ const FALLBACK_HOSPITAL: Hospital = {
 };
 
 export function PadmaPathProvider({ children }: { children: React.ReactNode }) {
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [currentUser, setCurrentUser] = useState<User | null>(() => getStoredUser());
+  const [isAuthLoading, setIsAuthLoading] = useState<boolean>(() => Boolean(getApiToken()));
   const [toast, setToast] = useState<string | null>(null);
 
   const [doctors, setDoctors] = useState<Doctor[]>([]);
@@ -278,6 +290,10 @@ export function PadmaPathProvider({ children }: { children: React.ReactNode }) {
   const clearToast = useCallback(() => setToast(null), []);
 
   const applyBootstrapData = useCallback((data: BootstrapResponse) => {
+    if (data.currentUser) {
+      setCurrentUser(data.currentUser);
+      setStoredUser(data.currentUser);
+    }
     setDoctors(data.doctors || []);
     if (data.currentDoctor !== undefined) setActiveDoctorRecord(data.currentDoctor);
     setHospitals(data.hospitals || []);
@@ -305,9 +321,30 @@ export function PadmaPathProvider({ children }: { children: React.ReactNode }) {
       const data = await apiRequest<BootstrapResponse>('/bootstrap');
       applyBootstrapData(data);
     } catch (err) {
+      const status = (err as { status?: number })?.status;
+      if (status === 401 || status === 403) {
+        setApiToken(null);
+        setStoredUser(null);
+        setCurrentUser(null);
+      }
       console.error('Bootstrap refresh failed:', err);
     }
   }, [applyBootstrapData]);
+
+  useEffect(() => {
+    let active = true;
+    const token = getApiToken();
+    if (!token) {
+      setIsAuthLoading(false);
+      return;
+    }
+    refreshWorkspace().finally(() => {
+      if (active) setIsAuthLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [refreshWorkspace]);
 
   const currentDoctor = useMemo(
     () =>
@@ -340,6 +377,7 @@ export function PadmaPathProvider({ children }: { children: React.ReactNode }) {
           body: { email, password },
         });
         setApiToken(res.token);
+        setStoredUser(res.user);
         setCurrentUser(res.user);
         setActiveDoctorRecord(res.doctor);
         setActiveHospitalRecord(res.hospital);
@@ -366,12 +404,14 @@ export function PadmaPathProvider({ children }: { children: React.ReactNode }) {
       role: 'doctor' | 'hospital';
       fullName: string;
       email: string;
+      phone?: string;
       password: string;
       orgName?: string;
       hospitalType?: string;
       city?: string;
       stateVal?: string;
       specialization?: string;
+      medicalCouncil?: string;
       medicalRegistrationNumber?: string;
       referralCode?: string;
       consents: {
@@ -392,6 +432,7 @@ export function PadmaPathProvider({ children }: { children: React.ReactNode }) {
           body: params,
         });
         setApiToken(res.token);
+        setStoredUser(res.user);
         setCurrentUser(res.user);
         setActiveDoctorRecord(res.doctor);
         setActiveHospitalRecord(res.hospital);
@@ -410,6 +451,7 @@ export function PadmaPathProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(() => {
     setApiToken(null);
+    setStoredUser(null);
     setActiveCall(null);
     setCurrentUser(null);
     setActiveDoctorRecord(null);
@@ -450,12 +492,15 @@ export function PadmaPathProvider({ children }: { children: React.ReactNode }) {
         });
         setActiveDoctorRecord(res.doctor);
         setDoctors((prev) => prev.map((d) => (d.id === res.doctor.id ? res.doctor : d)));
+        if (getDoctorProfileGate(res.doctor).isVacancyUnlocked && vacancies.length === 0) {
+          await refreshWorkspace();
+        }
         showToast('Doctor profile saved');
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Failed to save profile');
       }
     },
-    [showToast]
+    [refreshWorkspace, showToast, vacancies.length]
   );
 
   const addDoctorDocument = useCallback(
@@ -951,6 +996,7 @@ export function PadmaPathProvider({ children }: { children: React.ReactNode }) {
     () => ({
       currentUser,
       currentRole: currentUser?.role ?? null,
+      isAuthLoading,
       loginWithCredentials,
       loginAdminDemo,
       registerAccount,
@@ -1020,6 +1066,7 @@ export function PadmaPathProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       currentUser,
+      isAuthLoading,
       loginWithCredentials,
       loginAdminDemo,
       registerAccount,

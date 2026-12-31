@@ -12,6 +12,7 @@ import {
 } from 'lucide-react-native';
 
 import { ResponsiveShell } from '@/components/common/ResponsiveShell';
+import { ProfileCompletionGate } from '@/components/doctor/ProfileCompletionGate';
 import { VacancyCard } from '@/components/VacancyCard';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -20,8 +21,8 @@ import { useResponsive } from '@/hooks/useResponsive';
 import { PadmaColors, Radius, Shadows, Spacing, Typography } from '@/theme/tokens';
 import {
   APPLICATION_STATUS_TONE,
-  computeDoctorCompleteness,
   formatINR,
+  getDoctorProfileGate,
 } from '@/utils/formatters';
 import { getHospitalPresentation } from '@/utils/hospitalMasking';
 
@@ -41,7 +42,8 @@ export default function DoctorDashboardScreen() {
     doctorRespondToOffer,
   } = usePadmaPath();
 
-  const completeness = computeDoctorCompleteness(currentDoctor);
+  const profileGate = useMemo(() => getDoctorProfileGate(currentDoctor), [currentDoctor]);
+  const completeness = profileGate.percent;
 
   const myApps = useMemo(
     () => applications.filter((a) => a.doctorId === currentDoctor.id),
@@ -228,42 +230,48 @@ export default function DoctorDashboardScreen() {
           {/* Recommended Vacancies */}
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Recommended Vacancies</Text>
-            <Pressable
-              onPress={() => router.push('/(doctor)/vacancies')}
-              style={styles.seeAllBtn}
-            >
-              <Text style={styles.seeAllText}>View All</Text>
-              <ChevronRight size={15} color={PadmaColors.primaryTeal} />
-            </Pressable>
+            {profileGate.isVacancyUnlocked ? (
+              <Pressable
+                onPress={() => router.push('/(doctor)/vacancies')}
+                style={styles.seeAllBtn}
+              >
+                <Text style={styles.seeAllText}>View All</Text>
+                <ChevronRight size={15} color={PadmaColors.primaryTeal} />
+              </Pressable>
+            ) : null}
           </View>
 
-          <View style={isDesktop ? styles.desktopCardsGrid : undefined}>
-            {recommendedVacancies.map((vac) => {
-              const app = myApps.find((a) => a.vacancyId === vac.id);
-              const hospPres = getHospitalPresentation({
-                hospitalId: vac.hospitalId,
-                hospitals,
-                viewerRole: currentRole ?? 'doctor',
-                doctorId: currentDoctor.id,
-                disclosureConsents,
-                fallbackAnonymisedLabel: vac.hospitalAnonymisedLabel,
-              });
-              return (
-                <View key={vac.id} style={isDesktop ? styles.desktopCardItem : undefined}>
-                  <VacancyCard
-                    vacancy={vac}
-                    hospitalDisplayName={hospPres.displayName}
-                    masked={hospPres.isMasked}
-                    saved={savedVacancyIds.includes(vac.id)}
-                    appliedStatus={app?.status}
-                    onPress={() => router.push(`/vacancy/${vac.id}`)}
-                    onToggleSave={() => toggleSaveVacancy(vac.id)}
-                    onApply={() => router.push(`/vacancy/${vac.id}`)}
-                  />
-                </View>
-              );
-            })}
-          </View>
+          {!profileGate.isVacancyUnlocked ? (
+            <ProfileCompletionGate gate={profileGate} compact />
+          ) : (
+            <View style={isDesktop ? styles.desktopCardsGrid : undefined}>
+              {recommendedVacancies.map((vac) => {
+                const app = myApps.find((a) => a.vacancyId === vac.id);
+                const hospPres = getHospitalPresentation({
+                  hospitalId: vac.hospitalId,
+                  hospitals,
+                  viewerRole: currentRole ?? 'doctor',
+                  doctorId: currentDoctor.id,
+                  disclosureConsents,
+                  fallbackAnonymisedLabel: vac.hospitalAnonymisedLabel,
+                });
+                return (
+                  <View key={vac.id} style={isDesktop ? styles.desktopCardItem : undefined}>
+                    <VacancyCard
+                      vacancy={vac}
+                      hospitalDisplayName={hospPres.displayName}
+                      masked={hospPres.isMasked}
+                      saved={savedVacancyIds.includes(vac.id)}
+                      appliedStatus={app?.status}
+                      onPress={() => router.push(`/vacancy/${vac.id}`)}
+                      onToggleSave={() => toggleSaveVacancy(vac.id)}
+                      onApply={() => router.push(`/vacancy/${vac.id}`)}
+                    />
+                  </View>
+                );
+              })}
+            </View>
+          )}
 
           {/* Recent Recruitment Status */}
           <View style={styles.sectionHeader}>

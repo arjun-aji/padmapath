@@ -3,12 +3,17 @@ import express from 'express';
 
 import { requireAuth, signToken } from '../middleware/auth.js';
 import {
+  ApplicationModel,
   AuditLogModel,
   ConsentRecordModel,
+  ConversationModel,
+  DisclosureConsentModel,
   DoctorModel,
   HospitalModel,
+  MessageModel,
   NotificationModel,
   UserModel,
+  VacancyModel,
 } from '../models/index.js';
 
 const router = express.Router();
@@ -64,12 +69,13 @@ router.post('/register', async (req, res) => {
       role,
       fullName,
       email,
+      phone,
       password,
       orgName,
       hospitalType,
       city,
       stateVal,
-      specialization,
+      medicalCouncil,
       medicalRegistrationNumber,
       referralCode,
       consents,
@@ -81,12 +87,27 @@ router.post('/register', async (req, res) => {
 
     const cleanEmail = String(email || '').trim().toLowerCase();
     const cleanName = String(fullName || '').trim();
+    const cleanPhone = String(phone || '').trim();
+    const cleanCouncil = String(medicalCouncil || '').trim();
+    const cleanRegNo = String(medicalRegistrationNumber || '').trim();
     const cleanPassword = String(password || '');
 
     if (!cleanName || !cleanEmail || !cleanEmail.includes('@') || cleanPassword.length < 6) {
       return res.status(400).json({
         error: 'Valid name, email, and password (min 6 characters) are required.',
       });
+    }
+
+    if (role === 'doctor') {
+      const digits = cleanPhone.replace(/\D/g, '');
+      if (digits.length < 7) {
+        return res.status(400).json({ error: 'Valid phone number is required for doctor signup.' });
+      }
+      if (!cleanCouncil || !cleanRegNo) {
+        return res.status(400).json({
+          error: 'Medical Council and Registration Number are required for doctor signup.',
+        });
+      }
     }
 
     if (role === 'hospital' && !String(orgName || '').trim()) {
@@ -176,23 +197,39 @@ router.post('/register', async (req, res) => {
     const cleanState = String(stateVal || 'Karnataka').trim() || 'Karnataka';
 
     if (role === 'doctor') {
-      // No CV or image required at signup!
+      // Signup captures only Name, Email, Phone, Council & Registration No.; full profile unlocks vacancies
       doctor = await DoctorModel.create({
         id: `doc-${Date.now()}`,
         userId,
         anonymisedCode: `PP-DOC-${Math.floor(1000 + Math.random() * 8999)}`,
         fullName: cleanName,
         email: cleanEmail,
-        phone: '',
-        medicalRegistrationNumber: String(medicalRegistrationNumber || '').trim() || 'PENDING-REG',
-        specialization: String(specialization || '').trim() || 'General Medicine',
-        qualifications: ['MBBS'],
-        yearsOfExperience: 2,
-        currentLocation: `${cleanCity}, ${cleanState}`,
-        preferredLocations: [cleanCity],
-        expectedSalary: 110000,
+        phone: cleanPhone,
+        whatsappNumber: cleanPhone,
+        gender: '',
+        dateOfBirth: '',
+        address: '',
+        permanentLocation: '',
+        careerStatus: 'Exploring PadmaPath',
+        medicalCouncil: cleanCouncil,
+        medicalRegistrationNumber: cleanRegNo,
+        specialization: '',
+        qualifications: [],
+        qualificationEntries: [],
+        employmentHistory: [],
+        skills: [],
+        researchItems: [],
+        publications: [],
+        presentations: [],
+        achievements: [],
+        managementExperience: [],
+        teachingExperience: [],
+        yearsOfExperience: 0,
+        currentLocation: '',
+        preferredLocations: [],
+        expectedSalary: 0,
         employmentPreference: 'Both',
-        biography: 'Registered via PadmaPath signup.',
+        biography: '',
         cvDocument: null,
         certificates: [],
         accountStatus: 'Approved',
@@ -268,6 +305,46 @@ router.delete('/account', requireAuth, async (req, res) => {
   try {
     const userId = req.user.id;
     const role = req.user.role;
+
+    if (role === 'doctor') {
+      const doctor = await DoctorModel.findOne({ userId });
+      if (doctor) {
+        const convs = await ConversationModel.find({ doctorId: doctor.id }, { id: 1 }).lean();
+        const convIds = convs.map((c) => c.id);
+        await Promise.all([
+          ApplicationModel.deleteMany({ doctorId: doctor.id }),
+          DisclosureConsentModel.deleteMany({ doctorId: doctor.id }),
+          convIds.length ? MessageModel.deleteMany({ conversationId: { $in: convIds } }) : Promise.resolve(),
+          ConversationModel.deleteMany({ doctorId: doctor.id }),
+          DoctorModel.deleteMany({ userId }),
+        ]);
+      } else {
+        await DoctorModel.deleteMany({ userId });
+      }
+    } else if (role === 'hospital') {
+      const hospital = await HospitalModel.findOne({ userId });
+      if (hospital) {
+        const convs = await ConversationModel.find({ hospitalId: hospital.id }, { id: 1 }).lean();
+        const convIds = convs.map((c) => c.id);
+        await Promise.all([
+          VacancyModel.deleteMany({ hospitalId: hospital.id }),
+          ApplicationModel.deleteMany({ hospitalId: hospital.id }),
+          DisclosureConsentModel.deleteMany({ hospitalId: hospital.id }),
+          convIds.length ? MessageModel.deleteMany({ conversationId: { $in: convIds } }) : Promise.resolve(),
+          ConversationModel.deleteMany({ hospitalId: hospital.id }),
+          HospitalModel.deleteMany({ userId }),
+        ]);
+      } else {
+        await HospitalModel.deleteMany({ userId });
+      }
+    }
+
+    await Promise.all([
+      ConsentRecordModel.deleteMany({ userId }),
+      NotificationModel.deleteMany({ targetUserId: userId }),
+      UserModel.deleteOne({ id: userId }),
+    ]);
+
     await AuditLogModel.create({
       id: `log-${Date.now()}`,
       actorRole: role,
@@ -275,10 +352,9 @@ router.delete('/account', requireAuth, async (req, res) => {
       action: 'ACCOUNT_DELETION_COMPLETED',
       entityType: role === 'doctor' ? 'Doctor' : 'Hospital',
       entityId: userId,
-      summary: `User ${req.user.email} executed self-service account deletion.`,
+      summary: `User ${req.user.email} executed self-service account deletion and profile removal.`,
       timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
     });
-    await UserModel.deleteOne({ id: userId });
     return res.json({ ok: true });
   } catch (err) {
     console.error('Delete account error:', err);

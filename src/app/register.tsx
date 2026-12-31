@@ -29,6 +29,7 @@ import {
   HOSPITAL_MANDATORY_CHECKBOX_TEXT,
 } from '@/mock-data/legal';
 import { PadmaColors, Radius, Shadows, Spacing, Typography } from '@/theme/tokens';
+import { MEDICAL_COUNCILS } from '@/utils/formatters';
 
 export default function RegisterWithConsentScreen() {
   const router = useRouter();
@@ -38,13 +39,15 @@ export default function RegisterWithConsentScreen() {
   const [step, setStep] = useState<'form' | 'consent-summary'>('form');
 
   const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [medicalCouncil, setMedicalCouncil] = useState(MEDICAL_COUNCILS[0]);
+  const [medicalRegistrationNumber, setMedicalRegistrationNumber] = useState('');
   const [orgName, setOrgName] = useState('');
   const [hospitalType, setHospitalType] = useState('Multispeciality Hospital');
   const [city, setCity] = useState('Bengaluru');
   const [stateVal, setStateVal] = useState('Karnataka');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [specialization, setSpecialization] = useState('General Medicine');
   const [referralCode, setReferralCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -60,6 +63,14 @@ export default function RegisterWithConsentScreen() {
   const validateAndProceedToSummary = () => {
     const nextErrors: Record<string, string> = {};
     if (!fullName.trim()) nextErrors.fullName = 'Full name is required';
+    if (role === 'doctor') {
+      const digits = phone.replace(/\D/g, '');
+      if (digits.length < 7) nextErrors.phone = 'Valid phone number is required';
+      if (!medicalCouncil.trim()) nextErrors.medicalCouncil = 'Medical council is required';
+      if (!medicalRegistrationNumber.trim()) {
+        nextErrors.medicalRegistrationNumber = 'Registration number is required';
+      }
+    }
     if (role === 'hospital' && !orgName.trim()) {
       nextErrors.orgName = 'Hospital / organization name is required';
     }
@@ -85,12 +96,14 @@ export default function RegisterWithConsentScreen() {
       role,
       fullName: fullName.trim(),
       email: email.trim(),
+      phone: phone.trim(),
       password,
       orgName: orgName.trim(),
       hospitalType,
       city: city.trim(),
       stateVal: stateVal.trim(),
-      specialization: specialization.trim() || 'General Medicine',
+      medicalCouncil: medicalCouncil.trim(),
+      medicalRegistrationNumber: medicalRegistrationNumber.trim(),
       referralCode: referralCode.trim(),
       consents: {
         termsAccepted,
@@ -105,7 +118,7 @@ export default function RegisterWithConsentScreen() {
       return;
     }
     if (role === 'doctor') {
-      router.replace('/(doctor)');
+      router.replace('/(doctor)/profile');
     } else {
       router.replace('/(hospital)');
     }
@@ -311,35 +324,78 @@ export default function RegisterWithConsentScreen() {
                     placeholder="e.g. AGENT-KA-01"
                     helperText="Extensible Stage 2 architecture field"
                   />
+
+                  <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
+                    <View style={{ flex: 1 }}>
+                      <InputField
+                        label="District / City"
+                        value={city}
+                        onChangeText={setCity}
+                        placeholder="Bengaluru"
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <InputField
+                        label="State"
+                        value={stateVal}
+                        onChangeText={setStateVal}
+                        placeholder="Karnataka"
+                      />
+                    </View>
+                  </View>
                 </>
               ) : (
-                <InputField
-                  label="Primary Specialization (Optional)"
-                  value={specialization}
-                  onChangeText={setSpecialization}
-                  placeholder="Cardiology, General Medicine, Pediatrics..."
-                  helperText="No CV, certificate, or photo upload required to register."
-                />
-              )}
+                <>
+                  <InputField
+                    label="Phone Number"
+                    value={phone}
+                    onChangeText={setPhone}
+                    keyboardType="phone-pad"
+                    placeholder="e.g. 9845012345"
+                    error={errors.phone}
+                    helperText="Private by default — hidden from hospitals until you explicitly consent."
+                  />
 
-              <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
-                <View style={{ flex: 1 }}>
+                  <Text style={styles.consentHeader}>Medical Council</Text>
+                  <View style={styles.typePills}>
+                    {MEDICAL_COUNCILS.slice(0, 5).map((councilOpt) => {
+                      const selected = medicalCouncil === councilOpt;
+                      const shortLabel = councilOpt.split('(')[0].trim();
+                      return (
+                        <Pressable
+                          key={councilOpt}
+                          onPress={() => setMedicalCouncil(councilOpt)}
+                          style={[styles.typePill, selected && styles.typePillActive]}
+                        >
+                          <Text
+                            numberOfLines={1}
+                            style={[styles.typePillText, selected && styles.typePillTextActive]}
+                          >
+                            {shortLabel}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+
                   <InputField
-                    label="District / City"
-                    value={city}
-                    onChangeText={setCity}
-                    placeholder="Bengaluru"
+                    label="Selected / Custom Medical Council"
+                    value={medicalCouncil}
+                    onChangeText={setMedicalCouncil}
+                    placeholder="e.g. Kerala State Medical Council"
+                    error={errors.medicalCouncil}
                   />
-                </View>
-                <View style={{ flex: 1 }}>
+
                   <InputField
-                    label="State"
-                    value={stateVal}
-                    onChangeText={setStateVal}
-                    placeholder="Karnataka"
+                    label="Registration Number"
+                    value={medicalRegistrationNumber}
+                    onChangeText={setMedicalRegistrationNumber}
+                    placeholder="e.g. 59761"
+                    error={errors.medicalRegistrationNumber}
+                    helperText="After signup, complete your Qualifications, Skills & Experience to unlock vacancies."
                   />
-                </View>
-              </View>
+                </>
+              )}
 
               <InputField
                 label="Email Address"

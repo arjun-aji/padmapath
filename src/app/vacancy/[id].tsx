@@ -27,13 +27,14 @@ import {
   X,
 } from 'lucide-react-native';
 
+import { ProfileCompletionGate } from '@/components/doctor/ProfileCompletionGate';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { InputField } from '@/components/ui/InputField';
 import { usePadmaPath } from '@/context/PadmaPathContext';
 import { PadmaColors, Radius, Shadows, Spacing, Typography } from '@/theme/tokens';
-import { APPLICATION_STATUS_TONE, formatINR } from '@/utils/formatters';
+import { APPLICATION_STATUS_TONE, formatINR, getDoctorProfileGate } from '@/utils/formatters';
 import { getHospitalPresentation } from '@/utils/hospitalMasking';
 
 type DetailTab = 'details' | 'requirements' | 'benefits';
@@ -60,6 +61,18 @@ export default function VacancyDetailsScreen() {
   const [coverNote, setCoverNote] = useState('');
 
   const vacancy = vacancies.find((v) => v.id === id);
+  const profileGate = getDoctorProfileGate(currentDoctor);
+
+  if (currentRole === 'doctor' && !profileGate.isVacancyUnlocked) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={{ padding: Spacing.base, gap: Spacing.md }}>
+          <Button title="Back" onPress={() => router.back()} variant="outline" size="sm" />
+          <ProfileCompletionGate gate={profileGate} />
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   if (!vacancy) {
     return (

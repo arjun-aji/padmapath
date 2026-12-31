@@ -12,6 +12,7 @@ import { useRouter } from 'expo-router';
 import { Bookmark, Search, SlidersHorizontal, X } from 'lucide-react-native';
 
 import { ResponsiveShell } from '@/components/common/ResponsiveShell';
+import { ProfileCompletionGate } from '@/components/doctor/ProfileCompletionGate';
 import { VacancyCard } from '@/components/VacancyCard';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -21,6 +22,7 @@ import { useResponsive } from '@/hooks/useResponsive';
 import { MockVacancyRepository } from '@/services/repository';
 import { PadmaColors, Radius, Shadows, Spacing, Typography } from '@/theme/tokens';
 import { VacancyType } from '@/types';
+import { getDoctorProfileGate } from '@/utils/formatters';
 import { getHospitalPresentation } from '@/utils/hospitalMasking';
 
 const SALARY_THRESHOLDS = [
@@ -52,6 +54,11 @@ export default function DoctorVacanciesScreen() {
   const [tab, setTab] = useState<'all' | 'saved'>('all');
   const [filterOpen, setFilterOpen] = useState(false);
 
+  const profileGate = useMemo(
+    () => getDoctorProfileGate(currentDoctor),
+    [currentDoctor]
+  );
+
   const filtered = useMemo(() => {
     const base = MockVacancyRepository.filterVacancies(
       vacancies,
@@ -73,24 +80,36 @@ export default function DoctorVacanciesScreen() {
     <ResponsiveShell role="doctor">
       <ScreenHeader
         title="Vacancies"
-        subtitle={`${filtered.length} verified ${filtered.length === 1 ? 'role' : 'roles'}`}
+        subtitle={
+          profileGate.isVacancyUnlocked
+            ? `${filtered.length} verified ${filtered.length === 1 ? 'role' : 'roles'}`
+            : 'Complete your full profile to unlock vacancies'
+        }
         rightAction={
-          <Pressable
-            onPress={() => setFilterOpen(true)}
-            style={[styles.filterBtn, activeFilterCount > 0 && styles.filterBtnActive]}
-          >
-            <SlidersHorizontal
-              size={17}
-              color={activeFilterCount > 0 ? PadmaColors.white : PadmaColors.primaryTeal}
-            />
-            {activeFilterCount > 0 ? (
-              <Text style={styles.filterCount}>{activeFilterCount}</Text>
-            ) : null}
-          </Pressable>
+          profileGate.isVacancyUnlocked ? (
+            <Pressable
+              onPress={() => setFilterOpen(true)}
+              style={[styles.filterBtn, activeFilterCount > 0 && styles.filterBtnActive]}
+            >
+              <SlidersHorizontal
+                size={17}
+                color={activeFilterCount > 0 ? PadmaColors.white : PadmaColors.primaryTeal}
+              />
+              {activeFilterCount > 0 ? (
+                <Text style={styles.filterCount}>{activeFilterCount}</Text>
+              ) : null}
+            </Pressable>
+          ) : undefined
         }
       />
 
-      {/* Tabs: All vs Saved */}
+      {!profileGate.isVacancyUnlocked ? (
+        <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
+          <ProfileCompletionGate gate={profileGate} />
+        </ScrollView>
+      ) : (
+        <>
+          {/* Tabs: All vs Saved */}
       <View style={styles.segmentRow}>
         <Pressable
           onPress={() => setTab('all')}
@@ -184,6 +203,8 @@ export default function DoctorVacanciesScreen() {
           </View>
         )}
       </ScrollView>
+        </>
+      )}
 
       <Modal
         visible={filterOpen}

@@ -1,5 +1,29 @@
 import { Platform } from 'react-native';
 
+import { User } from '@/types';
+
+const TOKEN_STORAGE_KEY = 'padmapath_auth_token';
+const USER_STORAGE_KEY = 'padmapath_auth_user';
+
+function readWebStorage(key: string): string | null {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeWebStorage(key: string, value: string | null) {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+  try {
+    if (value === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota/private mode errors
+  }
+}
+
 function resolveApiBaseUrl(): string {
   const envUrl = process.env.EXPO_PUBLIC_API_URL;
   if (envUrl && envUrl.trim()) {
@@ -31,14 +55,32 @@ function resolveApiBaseUrl(): string {
 
 export const API_BASE_URL = resolveApiBaseUrl();
 
-let authToken: string | null = null;
+let authToken: string | null = readWebStorage(TOKEN_STORAGE_KEY);
 
 export function setApiToken(token: string | null) {
   authToken = token;
+  writeWebStorage(TOKEN_STORAGE_KEY, token);
 }
 
 export function getApiToken(): string | null {
+  if (!authToken) {
+    authToken = readWebStorage(TOKEN_STORAGE_KEY);
+  }
   return authToken;
+}
+
+export function setStoredUser(user: User | null) {
+  writeWebStorage(USER_STORAGE_KEY, user ? JSON.stringify(user) : null);
+}
+
+export function getStoredUser(): User | null {
+  const raw = readWebStorage(USER_STORAGE_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as User;
+  } catch {
+    return null;
+  }
 }
 
 export async function apiRequest<T = unknown>(
@@ -48,11 +90,12 @@ export async function apiRequest<T = unknown>(
     body?: unknown;
   } = {}
 ): Promise<T> {
+  const token = getApiToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
-  if (authToken) {
-    headers.Authorization = `Bearer ${authToken}`;
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
   }
 
   let res: Response;
@@ -70,7 +113,11 @@ export async function apiRequest<T = unknown>(
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data?.error || `Request failed (${res.status})`);
+    const err = new Error(data?.error || `Request failed (${res.status})`) as Error & {
+      status?: number;
+    };
+    err.status = res.status;
+    throw err;
   }
   return data as T;
 }

@@ -12,6 +12,38 @@ export function calculateCommissionAmount(originalMaxSalary, finalAgreedSalary, 
   return Math.round((base * ratePercent) / 100);
 }
 
+export function isDoctorProfileComplete(doctor) {
+  if (!doctor) return false;
+  const hasPhone = Boolean((doctor.phone || '').trim());
+  const hasCouncil = Boolean((doctor.medicalCouncil || '').trim());
+  const hasRegNo = Boolean(
+    (doctor.medicalRegistrationNumber || '').trim() &&
+      doctor.medicalRegistrationNumber !== 'PENDING-REG'
+  );
+  const hasLocation = Boolean(
+    (doctor.permanentLocation || doctor.currentLocation || '').trim()
+  );
+  const hasSpec = Boolean((doctor.specialization || '').trim());
+  const hasQuals =
+    (Array.isArray(doctor.qualificationEntries) && doctor.qualificationEntries.length > 0) ||
+    (Array.isArray(doctor.qualifications) && doctor.qualifications.length > 0);
+  const hasSkills = Array.isArray(doctor.skills) && doctor.skills.length > 0;
+  const hasExperience =
+    (Array.isArray(doctor.employmentHistory) && doctor.employmentHistory.length > 0) ||
+    Number(doctor.yearsOfExperience) > 0;
+
+  return (
+    hasPhone &&
+    hasCouncil &&
+    hasRegNo &&
+    hasLocation &&
+    hasSpec &&
+    hasQuals &&
+    hasSkills &&
+    hasExperience
+  );
+}
+
 /**
  * Strips private contact info from doctor records when returning them to hospitals,
  * unless an explicit doctor-approved disclosure consent exists.
@@ -23,6 +55,8 @@ export function sanitizeDoctorForHospital(doctor, approvedConsent) {
       ...obj,
       email: approvedConsent.sharedFields?.includes('email') ? obj.email : '[Private]',
       phone: approvedConsent.sharedFields?.includes('phone') ? obj.phone : '[Private]',
+      whatsappNumber: '[Private]',
+      address: '[Private]',
     };
   }
   return {
@@ -30,6 +64,8 @@ export function sanitizeDoctorForHospital(doctor, approvedConsent) {
     fullName: `Candidate #${obj.anonymisedCode}`,
     email: '[Private until explicit consent]',
     phone: '[Private until explicit consent]',
+    whatsappNumber: '[Private until explicit consent]',
+    address: '[Private until explicit consent]',
   };
 }
 

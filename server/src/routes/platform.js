@@ -16,11 +16,13 @@ import {
   PaymentModel,
   PlatformSettingsModel,
   RecruitmentModel,
+  UserModel,
   VacancyModel,
 } from '../models/index.js';
 import {
   calculateCommissionAmount,
   formatHospitalAnonymisedLabel,
+  isDoctorProfileComplete,
   maskHospitalForDoctor,
   maskVacancyForDoctor,
   sanitizeDoctorForHospital,
@@ -58,8 +60,10 @@ router.get('/bootstrap', requireAuth, async (req, res) => {
       typeof savedMap.get === 'function' ? savedMap.get(userId) || [] : savedMap[userId] || [];
 
     const [
-      allDoctors,
-      allHospitals,
+      meUser,
+      allUsers,
+      rawDoctors,
+      rawHospitals,
       allVacancies,
       allApplications,
       allConversations,
@@ -73,6 +77,8 @@ router.get('/bootstrap', requireAuth, async (req, res) => {
       allConsents,
       allAuditLogs,
     ] = await Promise.all([
+      UserModel.findOne({ id: userId }).lean(),
+      UserModel.find({}, { id: 1 }).lean(),
       DoctorModel.find().lean(),
       HospitalModel.find().lean(),
       VacancyModel.find().sort({ createdAt: -1 }).lean(),
@@ -89,6 +95,27 @@ router.get('/bootstrap', requireAuth, async (req, res) => {
       AuditLogModel.find().sort({ _id: -1 }).lean(),
     ]);
 
+    if (!meUser || meUser.status === 'Suspended') {
+      return res.status(401).json({ error: 'Session is no longer valid.' });
+    }
+
+    const activeUserIds = new Set(allUsers.map((u) => u.id));
+    const allDoctors = rawDoctors.filter(
+      (d) => !String(d.userId || '').startsWith('user-') || activeUserIds.has(d.userId)
+    );
+    const allHospitals = rawHospitals.filter(
+      (h) => !String(h.userId || '').startsWith('user-') || activeUserIds.has(h.userId)
+    );
+
+    const currentUser = {
+      id: meUser.id,
+      email: meUser.email,
+      role: meUser.role,
+      displayName: meUser.displayName,
+      status: meUser.status,
+      createdAt: meUser.createdAt,
+    };
+
     if (role === 'doctor') {
       const me = allDoctors.find((d) => d.userId === userId) || null;
       const myDisclosures = me ? allDisclosures.filter((d) => d.doctorId === me.id) : [];
@@ -100,9 +127,10 @@ router.get('/bootstrap', requireAuth, async (req, res) => {
       const maskedHospitals = allHospitals.map((h) =>
         maskHospitalForDoctor(h, consentByHosp.get(h.id))
       );
-      const maskedVacancies = allVacancies.map((v) =>
-        maskVacancyForDoctor(v, approvedHospitalIds)
-      );
+      const profileComplete = isDoctorProfileComplete(me);
+      const maskedVacancies = profileComplete
+        ? allVacancies.map((v) => maskVacancyForDoctor(v, approvedHospitalIds))
+        : [];
       const myApps = me ? allApplications.filter((a) => a.doctorId === me.id) : [];
       const myConvs = me ? allConversations.filter((c) => c.doctorId === me.id) : [];
       const convIds = new Set(myConvs.map((c) => c.id));
@@ -113,6 +141,7 @@ router.get('/bootstrap', requireAuth, async (req, res) => {
       );
 
       return res.json({
+        currentUser,
         doctors: me ? [me] : [],
         currentDoctor: me,
         hospitals: maskedHospitals,
@@ -156,6 +185,7 @@ router.get('/bootstrap', requireAuth, async (req, res) => {
       );
 
       return res.json({
+        currentUser,
         doctors: sanitizedDoctors,
         hospitals: meHosp ? [meHosp] : [],
         currentHospital: meHosp,
@@ -180,6 +210,7 @@ router.get('/bootstrap', requireAuth, async (req, res) => {
 
     // Admin gets full governance view
     return res.json({
+      currentUser,
       doctors: allDoctors,
       hospitals: allHospitals,
       vacancies: allVacancies,
@@ -207,9 +238,18 @@ router.get('/bootstrap', requireAuth, async (req, res) => {
 
 // Doctor profile & documents (optional)
 router.patch('/doctor/profile', requireAuth, requireRole('doctor'), async (req, res) => {
+  const payload = { ...req.body };
+  if (Array.isArray(payload.qualificationEntries) && !Array.isArray(payload.qualifications)) {
+    payload.qualifications = payload.qualificationEntries
+      .map((q) => String(q.degree || '').trim())
+      .filter(Boolean);
+  }
+  if (typeof payload.permanentLocation === 'string' && payload.permanentLocation.trim() && !payload.currentLocation) {
+    payload.currentLocation = payload.permanentLocation.trim();
+  }
   const updated = await DoctorModel.findOneAndUpdate(
     { userId: req.user.id },
-    { $set: req.body },
+    { $set: payload },
     { new: true }
   );
   return res.json({ doctor: updated });
@@ -309,6 +349,12 @@ router.post('/vacancies/:id/apply', requireAuth, requireRole('doctor'), async (r
   const doctor = await DoctorModel.findOne({ userId: req.user.id });
   const vacancy = await VacancyModel.findOne({ id: req.params.id });
   if (!doctor || !vacancy) return res.status(404).json({ error: 'Doctor or vacancy not found' });
+  if (!isDoctorProfileComplete(doctor)) {
+    return res.status(403).json({
+      error:
+        'Please complete your full doctor profile (Permanent Location, Specialization, Qualifications, Skills, and Experience) before viewing or applying to vacancies.',
+    });
+  }
 
   const existing = await ApplicationModel.find({ vacancyId: vacancy.id });
   const nextPos = existing.reduce((max, a) => Math.max(max, a.queuePosition), 0) + 1;
